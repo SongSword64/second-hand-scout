@@ -25,7 +25,7 @@ const craigslistOrigins=['https://*.craigslist.org/*','https://www.craigslist.or
 function feedbackFor(k){return Object.fromEntries(Object.entries(feedback).filter(([id])=>id.startsWith(k+'|')).map(([id,v])=>[id.slice(k.length+1),v]));}
 function permittedOrigins(selected){return [...new Set(selected.flatMap(s=>s.name==='Craigslist'?craigslistOrigins:[new URL(s.url).origin+'/*']))]}
 async function fetchListings(url){
- const response=await fetch(url,{credentials:'include',redirect:'follow',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('HTTP '+response.status);
+ const response=await fetch(url,{credentials:'omit',redirect:'follow',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(12000)});if(!response.ok)throw Error('HTTP '+response.status);
  const loc=new URL(response.url||url);if(!['www.facebook.com','classifieds.ksl.com','www.ebay.com','craigslist.org'].includes(loc.hostname)&&!loc.hostname.endsWith('.craigslist.org'))throw Error('Unexpected redirect');
  const html=await response.text();if(html.length>12_000_000)throw Error('Response too large');
  // Template content is inert; remote scripts are never executed or inserted into the extension UI.
