@@ -1,3 +1,4 @@
+"""Mocked extension APIs and network responses in Chromium."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
@@ -21,6 +22,28 @@ with sync_playwright() as p:
  assert page.locator('#all').is_disabled()
  assert page.locator('#candidates').inner_text()==''
  assert page.evaluate("window.__requests.length")==8
+ page.locator('#marketplaces').get_by_label('eBay', exact=True).check()
+ page.evaluate('''() => {
+     window.fetch = (url, options) => new Promise(resolve => {
+         window.__requests.push(url);
+         const release = () => resolve({
+             ok: true,
+             url,
+             text: async () => '<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span></li>',
+         });
+         options.signal.addEventListener('abort', () => {
+             window.__aborted = (window.__aborted || 0) + 1;
+             release();
+         }, {once: true});
+     });
+ }''')
+ page.locator('#forceCollect').click()
+ page.wait_for_function('window.__requests.length === 10')
+ page.locator('#marketplaces').get_by_label('eBay', exact=True).uncheck()
+ page.wait_for_function('window.__aborted === 2 && !busy')
+ assert page.locator('#candidates').inner_text()==''
+ assert page.locator('#historyResult').inner_text()==''
+ assert page.evaluate('window.__requests.length')==10
+ assert not errors,errors
  b.close()
 
-"""Mocked extension APIs and network responses in Chromium."""
