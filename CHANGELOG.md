@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Check the active tab and document before reading an Amazon product.
 - Validate saved product and marketplace listing links before making them clickable.
 - Keep manually opened marketplace search links available independently of automated retrieval. Marketplace selections filter both.
 - Gate marketplace links and collection on packaged authorization and user selection. Stop in-flight comparisons when the selection changes.

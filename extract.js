@@ -1,5 +1,10 @@
 // Self-contained because Chrome serializes this function into the active tab.
-function extract(doc=document, loc=location){
+function extract(doc=document, loc=location, expectedAsin){
+ doc ??= document;
+ loc ??= location;
+ const match=loc.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i);
+ // Recheck the actual document before reading it if the tab navigated after URL validation.
+ if(expectedAsin&&(loc.origin!=='https://www.amazon.com'||match?.[1].toUpperCase()!==expectedAsin))return null;
  const text=s=>{const el=doc.querySelector(s);return (el?.getAttribute('content')||el?.textContent||'').trim().replace(/\s+/g,' ')};
  const valid=s=>typeof s==='string'&&s.trim()&&!/^(subtotal|cart|shopping cart|checkout|amazon\.com|sign in|search results)(\s*[:(].*|\s*\$.*)?$/i.test(s.trim());
  const first=arr=>arr.find(valid)||'';
@@ -12,7 +17,6 @@ function extract(doc=document, loc=location){
  const put=(k,v)=>{k=normalize(k).replace(/[:：]$/,'').toLowerCase();v=normalize(v);if(k&&v&&!attributes[k])attributes[k]=v;};
  const pick=(...keys)=>keys.map(k=>attributes[k]).find(Boolean)||'';
  if(amazon){
-  const match=loc.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i);
   const slug=match?loc.pathname.slice(0,match.index).split('/').filter(Boolean).pop():'';
   let fallback='';try{fallback=decodeURIComponent(slug||'').replace(/-/g,' ')}catch{}
   title=match?first([text('#productTitle'),text('#title #productTitle'),text('#title'),p.name,text('meta[property="og:title"]'),String(doc.title||'').replace(/^Amazon\.com\s*:\s*/i,'').replace(/\s*:\s*[^:]+$/,'') ,fallback]):'';

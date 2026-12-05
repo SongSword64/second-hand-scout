@@ -45,6 +45,8 @@ When an extension offers manual search links and automated retrieval, exercise b
 
 Validate persisted destinations where they become clickable. Cover an allowed legacy record, a look-alike host, an embedded username, an unexpected path and a non-HTTPS scheme. Keep saved record details readable when their link is invalid.
 
+Check the active tab URL before injection and the actual document URL before any DOM reads. An intervening navigation can invalidate the first check. Use an instrumented browser fixture for skipped injection and a document fixture that fails on any read when the URL no longer matches.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
