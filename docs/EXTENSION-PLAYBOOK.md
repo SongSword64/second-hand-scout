@@ -43,6 +43,8 @@ Keep the adapter registry, packaged authorization and user preferences independe
 
 When an extension offers manual search links and automated retrieval, exercise both with an empty retrieval allowlist. A user can open a selected search link without granting host permissions. With a mixed allowlist, verify that manual-only sources generate links and are excluded from requests, permission prompts and aggregated results.
 
+Validate persisted destinations where they become clickable. Cover an allowed legacy record, a look-alike host, an embedded username, an unexpected path and a non-HTTPS scheme. Keep saved record details readable when their link is invalid.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
