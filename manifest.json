@@ -1,0 +1,44 @@
+{
+  "manifest_version": 3,
+  "name": "SecondHandScout",
+  "version": "0.9.0",
+  "description": "Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.",
+  "permissions": [
+    "activeTab",
+    "scripting",
+    "storage",
+    "sidePanel",
+    "tabs"
+  ],
+  "action": {
+    "default_title": "SecondHandScout",
+    "default_icon": {
+      "16": "icons/scout-16.png",
+      "32": "icons/scout-32.png",
+      "48": "icons/scout-48.png",
+      "128": "icons/scout-128.png"
+    }
+  },
+  "minimum_chrome_version": "116",
+  "optional_host_permissions": [
+    "https://www.amazon.com/*",
+    "https://classifieds.ksl.com/*",
+    "https://www.facebook.com/*",
+    "https://*.craigslist.org/*",
+    "https://www.ebay.com/*",
+    "https://www.craigslist.org/*",
+    "https://craigslist.org/*"
+  ],
+  "side_panel": {
+    "default_path": "popup.html"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "icons": {
+    "16": "icons/scout-16.png",
+    "32": "icons/scout-32.png",
+    "48": "icons/scout-48.png",
+    "128": "icons/scout-128.png"
+  }
+}
