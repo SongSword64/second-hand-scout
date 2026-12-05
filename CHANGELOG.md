@@ -1,0 +1,15 @@
+# Changelog
+
+## Unreleased
+- Establish CI, runtime-only packaging, contribution and agent guidance, and store readiness checklist.
+
+## 0.9.0
+- Branded SecondHandScout development preview.
+- Direct marketplace searches without automatic tabs; manual rendered-page fallback.
+- Craigslist redirect permissions, Facebook price extraction, shipping-aware comparisons, price badges.
+- Approximate regional distance, progressive relaxation, specification evidence, optional image matching, sold-price sample, local feedback and caching.
+- Removed preset personal location; retained data attribution.
+- 118 unit assertions and mocked Chromium fixture reported passing in initial release; live marketplace compatibility not established.
+
+## 0.8 and earlier
+- Amazon product tracking, structured identity and variants, saved drafts, side panel, marketplace comparison, eBay shipping, expanded ranking and estimated acquisition costs.
