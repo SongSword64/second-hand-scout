@@ -41,6 +41,8 @@ For checkout incidents, save the failing run, event ref and expected object ID. 
 
 Keep the adapter registry, packaged authorization and user preferences independent. Run the release package with its actual allowlist. Use fixture-only authorization to exercise the positive collection path, and hold fake responses open long enough to verify that deselection cancels both the active and sold requests. Record a blocked source as unavailable until its allowed endpoints, collection modes and terms are documented. Verify ZIP member names on Windows as well as Linux. Archive paths use forward slashes regardless of the build host.
 
+When an extension offers manual search links and automated retrieval, exercise both with an empty retrieval allowlist. A user can open a selected search link without granting host permissions. With a mixed allowlist, verify that manual-only sources generate links and are excluded from requests, permission prompts and aggregated results.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
