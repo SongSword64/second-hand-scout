@@ -4,6 +4,8 @@ Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare 
 
 The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
 
+The marketplace authorization list is empty in this build. Marketplace links, permission prompts, collection, cached results and the eBay sold sample are gated by the packaged list and local user selections. Automated retrieval and matching remain implemented and are exercised with synthetic responses. A release that meets the automatic retrieval requirement needs documented access for at least one adapter.
+
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
