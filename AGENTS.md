@@ -13,3 +13,6 @@ For every Chrome extension change, maintain CHROMEWEBSTORE.md alongside the impl
 - Use a branch and PR; update CHANGELOG.md and store disclosure whenever behavior changes. No secrets or personal browsing data in fixtures/logs.
 - Verify actual browser behavior with an isolated test profile first; signed-in testing requires user approval. Never expose remote debugging to the network.
 - Do not claim store compliance, security certification or live verification based solely on passing tests.
+
+## Factory learning loop
+For every substantive task or incident, follow docs/factory/PROTOCOL.md. Record reusable lessons only when supported by evidence; record uncertainties and failed experiments too. Update the lesson register and propose a factory change with a regression or other verification method. Never automatically promote a project-specific workaround, weaken a guardrail, rewrite the evaluation criteria, or increase autonomy. Use a PR and human review for shared standards. Read the existing register before starting work to avoid repeating known errors.
