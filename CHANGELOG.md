@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Pin CI actions, verify checkout against the event commit, and smoke-test the runtime ZIP in isolated Chromium.
 - Establish CI, runtime-only packaging, contribution and agent guidance, and store readiness checklist.
 
 ## 0.9.0

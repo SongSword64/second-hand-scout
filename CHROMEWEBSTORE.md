@@ -2,6 +2,8 @@
 
 Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare an Amazon product with secondhand listings and estimated acquisition costs. Category candidate: Shopping. Short description: Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.
 
+The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
+
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
