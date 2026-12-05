@@ -46,4 +46,3 @@ with sync_playwright() as p:
  assert page.evaluate('window.__requests.length')==10
  assert not errors,errors
  b.close()
-

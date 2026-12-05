@@ -39,6 +39,8 @@ The mocked fixture replaces marketplace responses and Chrome APIs. The packaged 
 
 For checkout incidents, save the failing run, event ref and expected object ID. Runs 47566838375 and 47568444578 failed before tests because checkout could not fetch the expected SHA-256 object by ID. A later local fetch of the PR merge ref and exact ID both resolved successfully. Fetch the event ref and fail before running code if the resolved commit differs from the event commit. A fresh successful hosted run is required to verify the fix.
 
+Keep the adapter registry, packaged authorization and user preferences independent. Run the release package with its actual allowlist. Use fixture-only authorization to exercise the positive collection path, and hold fake responses open long enough to verify that deselection cancels both the active and sold requests. Record a blocked source as unavailable until its allowed endpoints, collection modes and terms are documented. Verify ZIP member names on Windows as well as Linux. Archive paths use forward slashes regardless of the build host.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
