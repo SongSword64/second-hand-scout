@@ -14,7 +14,7 @@ def classify(pr, integration, ancestor):
         return "unknown"
     if ancestor(sha, integration):
         return "integrated"
-    return "verify-content" if pr.get("baseRefName")==integration else "stack-not-integrated"
+    return "verify-content"
 
 def evidence(run, jobs, revision):
     # Only push runs on the exact candidate can establish integrated evidence.
@@ -28,7 +28,7 @@ def evidence(run, jobs, revision):
             continue
         passed={s["name"] for s in job.get("steps",[]) if s.get("conclusion")=="success"}
         if required <= passed and run.get("html_url"):
-            return [{"level":level,"revision":revision,"reference":run["html_url"],"result":"pass"} for level in ("unit","mocked","packaged","integration")]
+            return [{"level":level,"revision":revision,"reference":run["html_url"],"result":"pass"} for level in ("unit","mocked","isolated","packaged","integration")]
     return []
 
 def main():
