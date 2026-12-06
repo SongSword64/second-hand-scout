@@ -40,11 +40,12 @@ class LocalTests(unittest.TestCase):
         process.poll.return_value = 0
         process.wait.side_effect = subprocess.TimeoutExpired("fixture", 5)
         end_tree = "factory_windows_job.Job" if os.name == "nt" else "factory_local.os.killpg"
-        with patch("factory_local.subprocess.Popen", return_value=process), patch(end_tree):
+        with patch("factory_local.subprocess.Popen", return_value=process) as spawn, patch(end_tree):
             with self.assertRaises(subprocess.TimeoutExpired):
                 run_process(["fixture"], Path.cwd(), None, time.monotonic() + 3, 0, None, lambda: False)
         process.wait.assert_called_once_with(timeout=5)
         process.__exit__.assert_not_called()
+        self.assertIsNone(spawn.call_args.kwargs["stderr"])
 
     def test_interrupt_during_launch_keeps_child_handle_for_cleanup(self):
         process = MagicMock()

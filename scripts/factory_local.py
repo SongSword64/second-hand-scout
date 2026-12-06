@@ -68,9 +68,11 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
         argv = [sys.executable, "-I", "-c", gate, *argv]
         payload = b"1" + payload
 
+    # Setup diagnostics stay on the operator's terminal and never enter the ledger.
+    stderr = None if prompt is None else subprocess.DEVNULL
     with defer_interrupts() as interrupted:
         child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL, start_new_session=not windows)
+                                 stderr=stderr, start_new_session=not windows)
         job = None
         try:
             if interrupted:
