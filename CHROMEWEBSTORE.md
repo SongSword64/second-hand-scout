@@ -44,6 +44,28 @@ Panels opening during a reset wait for deletion to finish before loading local d
 3. Enter a listing price and save a notebook entry. Close and reopen the panel and confirm that the entry and marketplace selections persist. Remove the test entry when finished.
 4. Update this walkthrough for the final release candidate with each authorized retrieval path, its permissions and an approved way for reviewers to verify results. The current development package supports the manual flow with an empty retrieval allowlist.
 
+## Draft privacy policy for the manual-search build
+
+This text describes the current build with marketplace retrieval and image matching disabled. It is a draft for owner review.
+
+### What SecondHandScout reads and saves
+
+When Chrome allows access to an Amazon product tab, SecondHandScout reads product details such as its URL, title, identifier, displayed price, options and specifications. It uses those details to build searches and help you compare costs. If you enable Amazon tracking, the extension can update the product when you navigate to another supported Amazon product tab while the side panel is open.
+
+SecondHandScout saves information in the current Chrome profile. This includes your search drafts, selected marketplaces, ZIP code and region, comparison entries, cost settings and distance overrides. Older installations may also retain marketplace results and matching feedback from development builds. The extension does not send this local history to its developer.
+
+### When information leaves Chrome
+
+When you click a search link or **Open all searches**, Chrome opens the marketplace websites you selected. Each selected marketplace can receive the query and any location filters included in its search URL, plus information ordinarily sent during browser navigation such as your IP address or cookies for that site. The marketplace handles that visit under its own privacy policy. Purchases and marketplace accounts are handled on the marketplace itself.
+
+If you choose **Copy diagnostics**, the extension copies the displayed product diagnostics to your clipboard. You can inspect that text before sharing it. This build has no developer backend, analytics, affiliate tracking or external AI service.
+
+### Deleting data and changing access
+
+Use **Clear all local data** in the side panel to remove saved drafts, preferences, comparison entries and any older cached results from this Chrome profile. If a reset is interrupted, opening the panel resumes it. Chrome stores a reset marker so an already-open panel cannot restore deleted data. To revoke optional Amazon access, use Chrome's extension settings.
+
+Before publishing the policy, confirm the release operator and support contact, review the exact submitted package, complete the Developer Dashboard disclosure and publish a stable policy URL. If authorized retrieval, image matching or a backend is added, revise this text to describe the actual data transfers, recipients and retention before enabling the feature.
+
 ## Review checklist (blocking)
 - [ ] Verify each permission against actual code and remove redundant/broad access.
 - [ ] Review marketplace terms and authorization for automated requests; disable unsupported sources if necessary.
