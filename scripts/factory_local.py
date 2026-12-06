@@ -14,6 +14,14 @@ import uuid
 from factory_controller import VersionConflict, apply
 
 
+class TerminationRequested(BaseException):
+    pass
+
+
+def request_termination(signum, frame):
+    raise TerminationRequested()
+
+
 def git(root, *args, timeout=30):
     return subprocess.check_output(["git", "-C", str(root), *args],
                                    encoding="utf-8", timeout=timeout).strip()
@@ -48,13 +56,13 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
             next_heartbeat = time.monotonic()
             while True:
                 now = time.monotonic()
+                result = child.poll()
+                if result is not None:
+                    return ("completed" if result == 0 else "failed"), result
                 if cancelled():
                     return "cancelled", None
                 if now >= deadline:
                     return "timed-out", None
-                result = child.poll()
-                if result is not None:
-                    return ("completed" if result == 0 else "failed"), result
                 if now >= next_heartbeat:
                     heartbeat()
                     next_heartbeat = now + interval
@@ -107,6 +115,8 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     if (type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit <= 900
             or type(lease) not in (int, float) or not math.isfinite(lease) or lease < 3):
         raise ValueError("set a positive task time budget up to 900 seconds and a lease of at least 3 seconds")
+    if lease < min(limit, 30) + 1:
+        raise ValueError("worker lease must cover the worktree setup budget plus one second")
     if cancel_file.exists():
         raise ValueError("cancellation already requested")
     remote = git(root, "remote", "get-url", "origin").lower().removesuffix(".git")
@@ -152,14 +162,27 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
             revision = ledger["observation"]["revision"]
             remaining = deadline - time.monotonic()
             if remaining > 0:
-                git(root, "worktree", "add", "-b", branch, str(path), revision, timeout=min(remaining, 30))
+                timeout = min(remaining, 30)
+                try:
+                    git(root, "worktree", "add", "-b", branch, str(path), revision, timeout=timeout)
+                except subprocess.TimeoutExpired:
+                    if timeout < remaining and time.monotonic() < deadline:
+                        raise
+                    status = "timed-out"
             if cancel_file.exists():
                 status = "cancelled"
-            elif time.monotonic() >= deadline:
+            elif status == "timed-out" or time.monotonic() >= deadline:
                 status = "timed-out"
             else:
+                current = json.loads(ledger_path.read_text(encoding="utf-8"))
+                held = next(task for task in current["tasks"] if task["id"] == task_id)
+                if (held["state"] != "executing" or held["owner"] != worker
+                        or time.time() - held["heartbeat"] >= lease):
+                    raise RuntimeError("worker claim no longer active after setup")
                 status, code = process_runner(argv, path, prompt, deadline,
                                               min(lease / 3, 5), heartbeat, cancel_file.exists)
+    except (TerminationRequested, KeyboardInterrupt):
+        status = "cancelled"
     finally:
         # An unexpected launch/control error keeps the reservation quarantined.
         change("worker-result", time.monotonic() + 2, task=task_id, actor=worker,
@@ -177,6 +200,8 @@ if __name__ == "__main__":
     parser.add_argument("cancel_file")
     parser.add_argument("prompt_file")
     options = parser.parse_args()
+    if os.name == "posix":
+        signal.signal(signal.SIGTERM, request_termination)
     print(json.dumps(supervise(options.ledger, options.task, options.controller,
                                options.checkout, options.worktrees, options.cancel_file,
                                Path(options.prompt_file).read_text(encoding="utf-8")), indent=2))

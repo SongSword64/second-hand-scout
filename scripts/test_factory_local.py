@@ -1,5 +1,6 @@
 """Local fixture workers exercise real process supervision without model calls."""
 import json
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -7,7 +8,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
-from factory_local import authorization, run_process, supervise
+from factory_local import authorization, request_termination, run_process, supervise
 from factory_controller import VersionConflict, apply, step
 
 
@@ -97,6 +98,37 @@ class LocalTests(unittest.TestCase):
                     supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
                               "fixture", command_factory=factory)
             factory.assert_called_once()
+
+    def test_setup_timeout_and_supervisor_termination_are_recorded(self):
+        task = {"id": "task", "issue": 50, "scope": ["a"], "state": "ready",
+                "approval_required": False, "approval": {"actor": "owner"}, "execution_seconds": 2}
+        mission = {"version": 0, "controller": "owner", "remaining_attempts": 1,
+                   "lease_seconds": 15, "repo": "owner/repo", "tasks": [task]}
+        observer = lambda *_: {"repo": "owner/repo", "branch": "main", "observed_at": time.time(),
+                                "revision": "fixture", "issues": {"50": "open"}}
+
+        for expected in ("timed-out", "cancelled"):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                ledger = root / "ledger.json"
+                ledger.write_text(json.dumps(mission), encoding="utf-8")
+                runner = Mock(side_effect=lambda *args: request_termination(None, None))
+
+                def git_stub(root, *args, timeout=30):
+                    if args[0] == "remote":
+                        return "https://github.com/owner/repo"
+                    if expected == "timed-out":
+                        raise subprocess.TimeoutExpired("git worktree", timeout)
+
+                with patch("factory_local.git", side_effect=git_stub):
+                    result = supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
+                                       "fixture", command_factory=lambda: ["fixture"], process_runner=runner,
+                                       mutate=lambda p, command: apply(p, command, observer=observer))
+                self.assertEqual(result["status"], expected)
+                self.assertEqual(runner.call_count, int(expected == "cancelled"))
+                saved = json.loads(ledger.read_text(encoding="utf-8"))
+                self.assertEqual(saved["tasks"][0]["worker_result"]["status"], expected)
+                self.assertEqual(saved["tasks"][0]["state"], "stale")
 
 if __name__ == "__main__":
     unittest.main()
