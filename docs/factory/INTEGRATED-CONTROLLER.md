@@ -1,0 +1,9 @@
+# Integrated shadow controller — candidate
+
+Run python scripts/factory_controller.py LEDGER COMMAND with JSON files on a local trusted machine. Commands contain version and action; plan and claim fetch current branch revision and each numeric parent issue using existing gh authentication. Missing/closed issues are excluded from the planning view, not marked accepted. Observations older than 60 seconds fail closed. Legacy ledgers require numeric issue fields and controller identity before use. Claims are simulated ledger transitions only, never agent launches.
+
+Propose persists advisory proposals; admit requires designated controller and reason and leaves approval_required true. Approval release is deliberately not implemented; owner must review and prepare a new ledger version offline. Record persists resource/intervention/lesson records. Submit/accept use existing evidence rules plus rejection of conflicting failed evidence; evidence is supplied by reviewer, not automatically authenticated against CI. Requeue requires explicit worker-stopped attestation. Local exclusive lock and atomic replace protect versioned writes; stale locks require manual recovery.
+
+Second observation: https://github.com/SongSword64/second-hand-scout/issues/7#issuecomment-7450683200. PR #33 and run 47603022597 verified by supervisor; issue #23 closed. Reported 232 seconds, cost/tokens unknown, no execution intervention after kickoff; owner relay still occurred. Closed issue is not proof of acceptance.
+
+Remaining: connect authenticated PR/CI evidence and approval transitions, validate proposal dependency/scope admission, reconcile active PRs and worker state, enforce identity and resource limits, run live gh canary and second project. No autonomous dispatch or cross-machine coordination. Tests are synthetic and do not prove live operation.
