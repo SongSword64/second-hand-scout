@@ -47,6 +47,8 @@ Validate persisted destinations where they become clickable. Cover an allowed le
 
 Check the active tab URL before injection and the actual document URL before any DOM reads. An intervening navigation can invalidate the first check. Use an instrumented browser fixture for skipped injection and a document fixture that fails on any read when the URL no longer matches.
 
+Test a full local-data reset with two panels open in one isolated profile. Serialize writes and reset across panels, and reject writes from panels initialized before the reset. Verify that cancelled resets preserve data, successful resets remove legacy keys, and a stale writer cannot restore deleted data.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.

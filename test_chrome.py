@@ -70,6 +70,24 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
                 link.click()
             opened.value.wait_for_url(expected_url)
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
+            other_panel = browser.new_page()
+            other_panel.goto(page.url)
+            expect(other_panel.locator("#query")).to_have_value("Fixture headphones")
+            worker.evaluate("() => chrome.storage.local.set({legacyData: 'fixture'})")
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            clear = page.get_by_role("button", name="Clear all local data")
+            clear.click()
+            assert worker.evaluate("async () => (await chrome.storage.local.get('legacyData')).legacyData") == "fixture"
+            page.once("dialog", lambda dialog: dialog.accept())
+            clear.click()
+            expect(page.locator("#status")).to_contain_text("Local data cleared")
+            expect(other_panel.locator("#status")).to_contain_text("Local data cleared")
+            await_stale_write = "() => writeLocal({records:[{title:'Stale panel write'}]})"
+            other_panel.evaluate(await_stale_write)
+            assert worker.evaluate("async () => Object.keys(await chrome.storage.local.get(null))") == ["resetGeneration"]
+            other_panel.reload()
+            expect(other_panel.locator("#query")).to_have_value("")
+            expect(other_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
             assert not errors, errors
         finally:
             browser.close()

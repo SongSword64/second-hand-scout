@@ -31,6 +31,8 @@ Reads product page content/URL, product attributes and variants, prices, listing
 
 Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. Third-party data: CC BY 4.0 ZIP subset, see README. Software license undecided.
 
+Clear all local data deletes notebook entries, saved drafts, cached comparisons, preferences, feedback and distance overrides from the current Chrome profile. The extension retains only an anonymous reset marker to prevent older panels from restoring deleted data. Granted Chrome host permissions can be revoked through Chrome's extension settings.
+
 ## Draft reviewer walkthrough
 
 1. Start Chrome with a clean profile. Install the review build and click the SecondHandScout toolbar icon to open its side panel.
@@ -57,4 +59,4 @@ Official references: https://developer.chrome.com/docs/extensions/ai/build-with-
 - Meta states unauthorized automation violates its terms: https://about.fb.com/news/2021/04/how-we-combat-scraping/ . Craigslist explicitly restricts copying/collection and aggregation: https://www.craigslist.org/about/terms.of.use/en . eBay requires express permission for automated access: https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259 . KSL Classifieds terms: https://www.ksl.com/article/50077580/ksl-classifieds-terms-of-use ; general terms still require review. No source authorization established; user-opened collection is not inherently exempt.
 - Release gate: before submission, document authorization for each automated adapter or disable both direct and rendered-page extraction for that source. Preserve manually opened search links and notebook as a possible reduced-scope release; review Amazon extraction separately. Do not represent this build as submission-ready.
 - Initial CI checkout failed before testing (run 47566838375); exact Git revision must be independently retrievable. No unverified fallback checkout.
-- Remaining security work includes restricting network destinations and redirects, minimizing permissions, auditing image requests, and testing complete local reset against concurrent writes. Finalize the privacy policy after the release scope is decided.
+- Remaining security work includes restricting network destinations and redirects, minimizing permissions and auditing image requests. Finalize the privacy policy after the release scope is decided.
