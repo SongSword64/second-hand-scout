@@ -111,18 +111,24 @@ class LocalTests(unittest.TestCase):
         observer = lambda *_: {"repo": "owner/repo", "branch": "main", "observed_at": time.time(),
                                 "revision": "fixture", "issues": {"50": "open"}}
         tries = {"heartbeat": 0, "worker-result": 0}
+        temporarily_locked_until = []
 
         def mutate(path, command):
             action = command["action"]
             if action in tries:
                 tries[action] += 1
+                if action == "heartbeat" and temporarily_locked_until and time.monotonic() < temporarily_locked_until[0]:
+                    raise FileExistsError("temporary lock")
                 if tries[action] == 1:
                     apply(path, {"action": "record", "version": command["version"]})
                     raise VersionConflict("concurrent update")
             return apply(path, command, observer=observer)
 
         def worker(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
-            heartbeat()
+            temporarily_locked_until.append(time.monotonic() + 0.5)
+            self.assertFalse(heartbeat())
+            temporarily_locked_until.clear()
+            self.assertTrue(heartbeat())
             return "completed", 0
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -140,7 +146,8 @@ class LocalTests(unittest.TestCase):
             self.assertGreater(setup.call_args.args[3], started)
             self.assertLessEqual(setup.call_args.args[3], started + 3)
             self.assertEqual(result["status"], "completed")
-            self.assertEqual(tries, {"heartbeat": 2, "worker-result": 2})
+            self.assertGreaterEqual(tries["heartbeat"], 2)
+            self.assertEqual(tries["worker-result"], 2)
             self.assertEqual(len(json.loads(ledger.read_text())["resources"]), 1)
             for invalid in (float("inf"), 1.0, True, 0):
                 ledger.write_text(json.dumps(dict(mission, remaining_attempts=invalid)), encoding="utf-8")

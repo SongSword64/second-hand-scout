@@ -94,8 +94,8 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
                 if now >= deadline:
                     return "timed-out", None
                 if heartbeat is not None and now >= next_heartbeat:
-                    heartbeat()
-                    next_heartbeat = now + interval
+                    renewed = heartbeat()
+                    next_heartbeat = time.monotonic() + (interval if renewed is not False else 0.1)
                 time.sleep(min(0.1, max(0, deadline - time.monotonic())))
         finally:
             try:
@@ -185,8 +185,19 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     status, code = "escalated", None
 
     def heartbeat():
-        change("heartbeat", min(deadline, time.monotonic() + min(lease / 6, 1)),
-               task=task_id, actor=worker)
+        nonlocal lease_deadline
+        now = time.monotonic()
+        if now >= lease_deadline:
+            raise TimeoutError("worker lease expired before heartbeat could be persisted")
+        try:
+            change("heartbeat", min(deadline, lease_deadline, now + 0.1), task=task_id, actor=worker)
+        except (FileExistsError, VersionConflict):
+            if time.monotonic() >= lease_deadline:
+                raise
+            return False
+        held = next(task for task in ledger["tasks"] if task["id"] == task_id)
+        lease_deadline = time.monotonic() + lease - (time.time() - held["heartbeat"])
+        return True
 
     try:
         with defer_interrupts() as interrupted:
@@ -223,9 +234,12 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
                 status, code = "escalated", None
                 current = json.loads(ledger_path.read_text(encoding="utf-8"))
                 held = next(task for task in current["tasks"] if task["id"] == task_id)
-                if (held["state"] != "executing" or held["owner"] != worker
-                        or time.time() - held["heartbeat"] >= lease):
+                if held["state"] != "executing" or held["owner"] != worker:
                     raise RuntimeError("worker claim no longer active after setup")
+                lease_remaining = lease - (time.time() - held["heartbeat"])
+                if lease_remaining <= 0:
+                    raise RuntimeError("worker lease expired during setup")
+                lease_deadline = time.monotonic() + lease_remaining
                 status, code = process_runner(argv, path, prompt, deadline,
                                               min(lease / 3, 5), heartbeat, cancel_file.exists)
     except (TerminationRequested, KeyboardInterrupt):
