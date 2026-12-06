@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker")
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
             assert worker.evaluate("chrome.runtime.getManifest().optional_host_permissions") == ["https://www.amazon.com/*"]
+            assert worker.evaluate("chrome.runtime.getManifest().host_permissions ?? []") == []
             worker.evaluate("""() => chrome.storage.local.set({records: [
                 {id:'valid', source:'Valid saved product', title:'Fixture', price:9, total:9,
                  url:'https://amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
@@ -79,6 +80,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html")
             expect(page.locator("#status")).to_contain_text("Enter a product manually")
+            assert page.evaluate("() => releaseMarkets.length === 0 && Object.keys(imageOrigins).length === 0")
             expect(page.get_by_role("link", name="Valid saved product")).to_have_attribute(
                 "href", "https://www.amazon.com/dp/B0CNY1YVDD"
             )

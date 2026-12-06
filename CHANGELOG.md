@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Align the extension description and setup guide with the manual-search candidate.
 - Hide automated retrieval controls in builds without an authorized adapter.
 - Make release ZIPs and checksum files independent of checkout line endings and compression libraries.
 - Explain when an automatic comparison lacks host access and when a user declines manual access.
