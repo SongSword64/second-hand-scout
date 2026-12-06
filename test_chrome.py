@@ -32,12 +32,34 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             expect(page.locator("#all")).to_be_disabled()
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             page.locator("#query").fill("Fixture headphones")
+            page.get_by_role("textbox", name="ZIP code").fill("84003")
+            page.get_by_role("textbox", name="Marketplace region (advanced)").fill("saltlakecity")
+            expect(page.locator("#sites").get_by_role("link")).to_have_count(5)
+            expect(page.locator("#all")).to_be_enabled()
+            expect(page.locator("#collect")).to_be_disabled()
+            assert len(browser.pages) == 2
+            selected = page.locator("#marketplaces")
+            selected.get_by_role("checkbox", name="eBay", exact=True).uncheck()
+            expect(page.locator("#sites").get_by_role("link", name="eBay", exact=False)).to_have_count(0)
             page.wait_for_function(
-                "async () => (await chrome.storage.local.get('drafts')).drafts?.manual?.query === 'Fixture headphones'"
+                """async () => {
+                    const saved = await chrome.storage.local.get(['drafts', 'selectedMarkets']);
+                    return saved.drafts?.manual?.query === 'Fixture headphones'
+                        && saved.selectedMarkets?.includes('KSL') && !saved.selectedMarkets.includes('eBay');
+                }"""
             )
             page.reload()
             expect(page.locator("#query")).to_have_value("Fixture headphones")
+            expect(selected.get_by_role("checkbox", name="eBay", exact=True)).not_to_be_checked()
+            expect(page.locator("#sites").get_by_role("link")).to_have_count(3)
+            browser.route("https://classifieds.ksl.com/**", lambda route: route.fulfill(body="Synthetic search page"))
+            link = page.locator("#sites").get_by_role("link", name="KSL Classifieds")
+            expected_url = link.get_attribute("href")
+            with browser.expect_page() as opened:
+                link.click()
+            opened.value.wait_for_url(expected_url)
+            assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             assert not errors, errors
         finally:
             browser.close()
-print("Packaged Chromium smoke passed: MV3 worker, panel initialization and local draft reload.")
+print("Packaged Chromium smoke passed: MV3 worker, persistent marketplace filters and manual navigation with retrieval disabled.")
