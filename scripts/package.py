@@ -13,11 +13,11 @@ assert manifest["manifest_version"] == 3
 assert re.fullmatch(r"[0-9]+(?:\.[0-9]+){1,3}", version)
 if len(sys.argv) > 1:
     assert sys.argv[1] == "v" + version, "Tag and manifest version differ"
-runtime = ["manifest.json", "background.js", "collect.js", "core.js", "extract.js",
-           "geo.js", "popup.html", "popup.js", "style.css"]
-runtime += [p.relative_to(root).as_posix() for p in sorted((root / "icons").glob("*.png"))]
 # Data attribution is required in the distributed package.
-runtime += ["DATA-NOTICE.txt", "icons/scout.svg"]
+text_runtime = ["manifest.json", "background.js", "collect.js", "core.js", "extract.js",
+                "geo.js", "popup.html", "popup.js", "style.css", "DATA-NOTICE.txt", "icons/scout.svg"]
+binary_runtime = [p.relative_to(root).as_posix() for p in sorted((root / "icons").glob("*.png"))]
+runtime = text_runtime + binary_runtime
 required = [manifest["background"]["service_worker"], manifest["side_panel"]["default_path"]]
 required += list(manifest["icons"].values()) + list(manifest["action"]["default_icon"].values())
 assert set(required) <= set(runtime)
@@ -33,10 +33,14 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as z:
     for name in sorted(runtime):
         info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
         info.compress_type = ZIP_DEFLATED
+        info.create_system = 3  # external_attr stores Unix file mode bits
         info.external_attr = 0o100644 << 16
-        z.writestr(info, (root / name).read_bytes())
+        data = (root / name).read_bytes()
+        if name in text_runtime:
+            data = data.replace(b"\r\n", b"\n")
+        z.writestr(info, data)
 with ZipFile(archive) as z:
     assert z.testzip() is None and set(z.namelist()) == set(runtime)
 digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="utf-8")
+archive.with_suffix(".zip.sha256").write_bytes(f"{digest}  {archive.name}\n".encode("ascii"))
 print(archive.name, digest)

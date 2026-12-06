@@ -35,6 +35,8 @@ Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use
 
 The packaged DATA-NOTICE.txt records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. The software license and branding still require owner decisions.
 
+The release packager writes consistent line endings and archive metadata for runtime text while preserving PNG bytes. CI compares packages built from LF and CRLF checkouts before uploading the checksummed ZIP.
+
 Clear all local data deletes notebook entries, saved drafts, cached comparisons, preferences, feedback and distance overrides from the current Chrome profile. The extension retains only an anonymous reset marker to prevent older panels from restoring deleted data. Granted Chrome host permissions can be revoked through Chrome's extension settings.
 
 Panels opening during a reset wait for deletion to finish before loading local data. An interrupted reset resumes on the next panel opening before any saved data is displayed. Stored bare-domain Amazon product links are normalized to the HTTPS www.amazon.com destination. Live extraction remains scoped to the approved HTTPS host.

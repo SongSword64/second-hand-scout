@@ -46,6 +46,8 @@ jobs:
           fi
       - name: Install packaged extension in isolated Chromium
         run: python test_chrome.py
+      - name: Verify package reproducibility across checkout line endings
+        run: python scripts/test_package.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: second-hand-scout-installable
