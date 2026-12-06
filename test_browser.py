@@ -65,7 +65,8 @@ with sync_playwright() as p:
  page.evaluate("""() => {
      const row = candidatesByKey[key].items[0];
      candidatesByKey[key].items = [
-         {...row, url:'https://classifieds.ksl.com/listing/123?tracking=example#test'},
+         {...row, url:'https://classifieds.ksl.com/listing/123?tracking=example#test',
+             image:'https://images.example.test/fixture.png', imageSimilarity:1},
          {...row, url:'https://classifieds.ksl.com.example.com/listing/123'},
          {...row, url:'https://example.com@classifieds.ksl.com/listing/123'},
          {...row, url:'https://classifieds.ksl.com/search'},
@@ -77,6 +78,9 @@ with sync_playwright() as p:
  listing_links = page.locator('#candidates').get_by_role('link', name='Show listing')
  assert listing_links.count()==1
  assert listing_links.get_attribute('href')=='https://classifieds.ksl.com/listing/123'
+ assert page.locator('#candidates img').count()==0
+ assert page.get_by_text('Thumbnail similarity:', exact=False).count()==0
+ assert page.locator('#imageMatch').is_hidden()
  page.evaluate("""async () => {
      const signal = new AbortController().signal;
      const search = searches.find(entry => entry.name === 'KSL Classifieds');
@@ -105,6 +109,33 @@ with sync_playwright() as p:
  ]
  assert page.evaluate('window.__destinationCalls.map(call=>call.redirect)')==['manual']
  assert page.evaluate('window.__bodyReads')==0
+ image_result = page.evaluate("""async () => {
+     const signal = new AbortController().signal;
+     const image = 'https://images.example.test/fixture.png';
+     const requests = [];
+     const canvas = document.createElement('canvas');
+     const fixture = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+     window.fetch = async (url, options) => {
+         requests.push([url, options.credentials, options.referrerPolicy, options.redirect]);
+         return url.endsWith('/large.png')
+             ? new Response(new Uint8Array(maxImageBytes+1), {headers:{'Content-Type':'image/png'}})
+             : new Response(fixture);
+     };
+     const unapproved = await imageHash(image, 'KSL', signal);
+     imageOrigins.KSL = new URL(image).origin;
+     const wrongSource = await imageHash(image, 'eBay', signal);
+     const wrongOrigin = await imageHash('https://images.example.test.attacker.test/fixture.png', 'KSL', signal);
+     const large = await imageHash(new URL('/large.png',image).href, 'KSL', signal);
+     const good = await imageHash(image, 'KSL', signal);
+     return {unapproved, wrongSource, wrongOrigin, large, good, requests};
+ }""")
+ assert image_result == {
+     'unapproved':None, 'wrongSource':None, 'wrongOrigin':None, 'large':None, 'good':'0'*64,
+     'requests':[
+         ['https://images.example.test/large.png','omit','no-referrer','error'],
+         ['https://images.example.test/fixture.png','omit','no-referrer','error'],
+     ],
+ }
  assert not errors,errors
  page = b.new_page()
  page.on('pageerror',lambda e:errors.append(str(e)))
