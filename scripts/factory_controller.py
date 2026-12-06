@@ -2,6 +2,7 @@
 import argparse
 import copy
 import json
+import math
 import os
 import tempfile
 import time
@@ -140,6 +141,19 @@ def step(m, command, now, observation=None):
         for key in ("resources","interventions","lessons"):
             m.setdefault(key,[]).extend(command.get(key,[]))
         m["intervention_summary"]=intervention(m["interventions"])
+    elif action == "worker-result":
+        task = next(task for task in m["tasks"] if task["id"] == command["task"])
+        if task["state"] != "executing" or task["owner"] != command["actor"]:
+            raise ValueError("result must come from the claimed worker")
+        status = command["status"]
+        elapsed = command["elapsed_seconds"]
+        if (status not in ("completed", "cancelled", "timed-out", "failed", "escalated")
+                or type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+            raise ValueError("invalid worker result")
+        task["worker_result"] = {"status": status, "exit_code": command["exit_code"],
+                                 "branch": command["branch"], "at": now}
+        task["state"] = "stale"
+        m.setdefault("resources", []).append({"task": task["id"], "elapsed_seconds": elapsed})
     elif action in ("claim","heartbeat","submit","accept","stale","requeue"):
         if action=="claim":
             if not observation: raise ValueError("fresh observation required")
