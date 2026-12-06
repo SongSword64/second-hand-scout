@@ -4,7 +4,7 @@ import json
 import re
 import sys
 from pathlib import Path
-from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+from zipfile import ZipFile, ZipInfo, ZIP_STORED
 
 root = Path(__file__).resolve().parents[1]
 manifest = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
@@ -29,10 +29,10 @@ for href in re.findall(r'<link\b[^>]*\bhref="([^"]+)"', html):
 out = root / "dist"
 out.mkdir(exist_ok=True)
 archive = out / f"second-hand-scout-v{version}.zip"
-with ZipFile(archive, "w", ZIP_DEFLATED) as z:
+# Store the small runtime files directly so differing zlib builds cannot alter the ZIP.
+with ZipFile(archive, "w", ZIP_STORED) as z:
     for name in sorted(runtime):
         info = ZipInfo(name, (1980, 1, 1, 0, 0, 0))
-        info.compress_type = ZIP_DEFLATED
         info.create_system = 3  # external_attr stores Unix file mode bits
         info.external_attr = 0o100644 << 16
         data = (root / name).read_bytes()
