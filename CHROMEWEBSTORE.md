@@ -2,6 +2,10 @@
 
 Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare an Amazon product with secondhand listings and estimated acquisition costs. Category candidate: Shopping. Short description: Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.
 
+The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
+
+The marketplace authorization list is empty in this build. Selected marketplaces can still show manually opened search links, including the eBay sold search. Opening a link sends the search criteria to that marketplace through normal browser navigation and does not request extension host access. Marketplace permission prompts, automated collection, cached listing results and the in-extension eBay sold sample require both packaged authorization and local user selection. Automated retrieval and matching are exercised with synthetic responses. A release that meets the automatic retrieval requirement needs documented access for at least one adapter.
+
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
@@ -19,7 +23,11 @@ Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare 
 | https://www.ebay.com/* | Optional listing and sold-price searches. |
 
 ## Data flow and draft disclosures
-Reads product page content/URL, product attributes and variants, prices, listing links/images, user-entered ZIP/radius and preferences. Stores comparison/cache/feedback data locally in Chrome. Sends search terms and location filters to selected marketplaces; direct requests and thumbnails may disclose IP, browser/network metadata and applicable session information to those sites. No developer backend, telemetry or LLM currently documented. Verify implementation, cookie behavior, retention and deletion before declaring dashboard categories. Data from marketplace pages must be limited to single purpose; no sale or unrelated use. Do not claim zero data sharing.
+The extension reads Amazon product information when it has page access and keeps drafts, comparisons, preferences, cached results and feedback in Chrome's local storage. When a shopper opens a manual search link, the marketplace receives the query and any location filters included in that URL as part of ordinary browser navigation. The marketplace may use its own cookies on that page.
+
+Where automated collection is enabled, direct listing requests omit credentials and the referrer. Listing thumbnails are a separate network path and still require review before retrieval is enabled. The current build has an empty retrieval allowlist. SecondHandScout has no developer backend, telemetry or external AI service.
+
+The packaged Chromium smoke test verifies clean installation and the manual flow. The mocked browser fixture verifies the direct-fetch privacy options with synthetic listings. Marketplace requests and thumbnail behavior still require authorized live validation. See [the hosted manual-flow and package run](https://github.com/SongSword64/second-hand-scout/actions/runs/47578728685).
 
 Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. Third-party data: CC BY 4.0 ZIP subset, see README. Software license undecided.
 
