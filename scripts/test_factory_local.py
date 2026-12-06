@@ -63,6 +63,20 @@ class LocalTests(unittest.TestCase):
             process.kill.assert_called_once()
         process.wait.assert_called_once_with(timeout=5)
 
+    def test_interrupt_during_cleanup_waits_for_termination(self):
+        process = MagicMock()
+        process.poll.return_value = 0
+        interrupted = lambda *args, **kwargs: signal.raise_signal(signal.SIGINT)
+        end_group = "factory_local.os.killpg" if os.name == "posix" else "factory_windows_job.Job"
+        with patch("factory_local.subprocess.Popen", return_value=process), patch(end_group) as stop:
+            if os.name == "posix":
+                stop.side_effect = interrupted
+            else:
+                stop.return_value.stop.side_effect = interrupted
+            with self.assertRaises(TerminationRequested):
+                run_process(["fixture"], Path.cwd(), None, time.monotonic() + 3, 0, None, lambda: False)
+        process.wait.assert_called_once_with(timeout=5)
+
     def test_authorization_ownership_accounting_and_quarantine(self):
         task = {"id": "task", "state": "ready", "scope": ["scripts"], "approval_required": True}
         mission = {"controller": "owner", "remaining_attempts": 2, "tasks": [task]}

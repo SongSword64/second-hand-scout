@@ -43,11 +43,11 @@ def authorization(ledger, task_id, controller):
 def defer_interrupts():
     received = []
     handlers = {}
-    if threading.current_thread() is threading.main_thread():
-        signals = (signal.SIGINT, signal.SIGTERM) if os.name == "posix" else (signal.SIGINT,)
-        for signum in signals:
-            handlers[signum] = signal.signal(signum, lambda *args: received.append(True))
     try:
+        if threading.current_thread() is threading.main_thread():
+            signals = (signal.SIGINT, signal.SIGTERM) if os.name == "posix" else (signal.SIGINT,)
+            for signum in signals:
+                handlers[signum] = signal.signal(signum, lambda *args: received.append(True))
         yield received
     finally:
         for signum, original in handlers.items():
@@ -100,23 +100,26 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
     finally:
         if child is not None:
-            try:
-                if job is not None:
-                    job.stop()
-                elif windows:
-                    # Assignment failed and the worker never received its gate.
-                    child.kill()
-                else:
-                    try:
-                        os.killpg(child.pid, signal.SIGKILL)
-                    except ProcessLookupError:
-                        pass
-            finally:
+            with defer_interrupts() as cleanup_interrupted:
                 try:
-                    child.stdin.close()
-                except BrokenPipeError:
-                    pass
-                child.wait(timeout=5)
+                    if job is not None:
+                        job.stop()
+                    elif windows:
+                        # Assignment failed and the worker never received its gate.
+                        child.kill()
+                    else:
+                        try:
+                            os.killpg(child.pid, signal.SIGKILL)
+                        except ProcessLookupError:
+                            pass
+                finally:
+                    try:
+                        child.stdin.close()
+                    except BrokenPipeError:
+                        pass
+                    child.wait(timeout=5)
+            if cleanup_interrupted:
+                raise TerminationRequested()
 
 
 def codex_command():
@@ -232,20 +235,21 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     finally:
         # An unexpected launch/control error keeps the reservation quarantined.
         if start is not None:
-            terminal = {"task": task_id, "actor": worker, "status": status, "exit_code": code,
-                        "elapsed_seconds": time.monotonic() - start, "branch": branch}
-            try:
-                change("worker-result", time.monotonic() + 2, **terminal)
-            except (OSError, ValueError):
-                pending = ledger_path.with_name(f"{ledger_path.name}.{worker}.pending.json")
-                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=ledger_path.parent,
-                                                 delete=False) as stream:
-                    json.dump({"version": ledger["version"], "action": "worker-result", **terminal}, stream)
-                    stream.flush()
-                    os.fsync(stream.fileno())
-                os.replace(stream.name, pending)
-                print(f"Worker result pending ledger recovery: {pending}", file=sys.stderr)
-                raise
+            with defer_interrupts():
+                terminal = {"task": task_id, "actor": worker, "status": status, "exit_code": code,
+                            "elapsed_seconds": time.monotonic() - start, "branch": branch}
+                try:
+                    change("worker-result", time.monotonic() + 2, **terminal)
+                except (OSError, ValueError):
+                    pending = ledger_path.with_name(f"{ledger_path.name}.{worker}.pending.json")
+                    with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=ledger_path.parent,
+                                                     delete=False) as stream:
+                        json.dump({"version": ledger["version"], "action": "worker-result", **terminal}, stream)
+                        stream.flush()
+                        os.fsync(stream.fileno())
+                    os.replace(stream.name, pending)
+                    print(f"Worker result pending ledger recovery: {pending}", file=sys.stderr)
+                    raise
     return {"status": status, "exit_code": code, "worktree": str(path), "branch": branch}
 
 
