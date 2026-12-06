@@ -1,10 +1,44 @@
 import unittest
 from unittest.mock import patch
 
-from factory_github import ci, reviews
+from factory_github import ci, reviews, thread_states
 
 
 class GitHubEvidenceTests(unittest.TestCase):
+    def test_nested_review_thread_pagination(self):
+        def thread(ids, cursor=None, count=4):
+            return {"id": "thread-node", "isResolved": True, "isOutdated": False,
+                    "comments": {"totalCount": count,
+                                 "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
+                                 "nodes": [{"databaseId": number} for number in ids]}}
+
+        def outer(item):
+            connection = {"nodes": [item], "totalCount": 1, "pageInfo": {"hasNextPage": False}}
+            return [{"data": {"repository": {"pullRequest": {"reviewThreads": connection}}}}]
+
+        first = outer(thread([1, 2], "cursor-1"))
+        second = {"data": {"node": thread([2, 3], "cursor-2")}}
+        final = {"data": {"node": thread([4])}}
+        with patch("factory_github.gh", side_effect=[first, second, final]) as api:
+            self.assertEqual(thread_states("owner/repo", 2), {
+                number: {"resolved": True, "outdated": False} for number in range(1, 5)
+            })
+            self.assertIn("id=thread-node", api.call_args_list[1].args)
+            self.assertIn("commentCursor=cursor-1", api.call_args_list[1].args)
+            self.assertIn("commentCursor=cursor-2", api.call_args_list[2].args)
+
+        failures = [
+            ({"data": {"node": thread([2])}}, ValueError),
+            ({"data": {"node": thread([3], "cursor-1")}}, ValueError),
+            ({"data": {"node": thread([3, 4], count=5)}}, ValueError),
+            ({"data": {"node": None}, "errors": [{"message": "missing page"}]}, ValueError),
+            (RuntimeError("API unavailable"), RuntimeError),
+        ]
+        for page, error in failures:
+            with self.subTest(page=page), patch("factory_github.gh", side_effect=[first, page]):
+                with self.assertRaises(error):
+                    thread_states("owner/repo", 2)
+
     def test_ci_bindings_pagination_and_latest_attempt(self):
         repo = "owner/repo"
         run = {"head_sha": "head", "head_branch": "main", "event": "push",
