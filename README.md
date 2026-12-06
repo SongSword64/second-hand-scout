@@ -26,4 +26,6 @@ Run `node test.cjs` and `python test_browser.py` for unit and mocked browser cov
 
 ## Project status and licensing
 
-Experimental public development preview; not affiliated with Amazon, KSL, Meta, Craigslist or eBay. Marketplace access and terms can change. Use only where permitted and verify prices, condition, location, shipping and availability directly before purchasing. No Chrome Web Store release yet. The project software license has not yet been selected; public source availability does not itself grant general reuse rights. The third-party ZIP data retains its own CC BY 4.0 terms above, including attribution to Ready APIs and upstream SimpleMaps (https://simplemaps.com/data/us-zips).
+SecondHandScout is an independent development preview. Marketplace access and terms can change. Verify prices, condition, location, shipping and availability on the marketplace before purchasing. The Chrome Web Store release is pending.
+
+The extension software is licensed under [MPL-2.0](LICENSE). See [the software notice](SOFTWARE-NOTICE.txt) for scope and [the data notice](DATA-NOTICE.txt) for the bundled geographic data under CC BY 4.0. Name and icon rights remain subject to owner review before release.

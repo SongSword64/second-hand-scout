@@ -33,9 +33,9 @@ Where automated collection is enabled, direct listing requests omit credentials 
 
 The packaged Chromium smoke test verifies clean installation and the manual flow. The mocked browser fixture verifies the direct-fetch privacy options with synthetic listings. Marketplace requests and thumbnail behavior still require authorized live validation. See [the hosted manual-flow and package run](https://github.com/SongSword64/second-hand-scout/actions/runs/47578728685).
 
-Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. Third-party data: CC BY 4.0 ZIP subset, see README. Software license undecided.
+Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. The extension software is licensed under [MPL-2.0](LICENSE), and the third-party ZIP subset retains its separate CC BY 4.0 terms.
 
-The packaged DATA-NOTICE.txt records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. The software license and branding still require owner decisions.
+The package contains LICENSE, SOFTWARE-NOTICE.txt and DATA-NOTICE.txt. The data notice records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. Branding and icon rights still require owner confirmation.
 
 The release packager writes consistent line endings and archive metadata for runtime text while preserving PNG bytes. It stores the small runtime files without compression so different zlib versions produce the same archive bytes. CI compares packages built from LF and CRLF checkouts before uploading the checksummed ZIP.
 
@@ -89,7 +89,8 @@ Candidate screenshots from the installed extension with synthetic entries and ne
 - [ ] Audit XSS, unsafe URLs, message boundaries, network and cookie behavior, storage retention/deletion.
 - [ ] Test actual MV3 extension in Chrome, permissions and redirects, real marketplace failures and fallback.
 - [ ] Publish accurate privacy policy and complete dashboard data disclosures.
-- [ ] Verify trademark/asset rights and choose software license.
+- [x] Record the owner's MPL-2.0 software license decision and include the license and notices in the package.
+- [ ] Verify trademark and asset rights before distribution.
 - [ ] Prepare screenshots, icons, listing copy, support contact and reviewer test instructions.
 - [ ] Owner confirms 2FA, developer account and submission approval.
 - [ ] Review current store policies and package; submit manually, no automatic store upload.

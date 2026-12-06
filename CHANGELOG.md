@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Include the owner-approved MPL-2.0 software license and keep the geographic data notice separate.
 - Align the extension description and setup guide with the manual-search candidate.
 - Hide automated retrieval controls in builds without an authorized adapter.
 - Make release ZIPs and checksum files independent of checkout line endings and compression libraries.

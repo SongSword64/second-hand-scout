@@ -53,6 +53,9 @@ version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["vers
 with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
     extension = Path(directory) / "extension"
     with ZipFile(root / "dist" / f"second-hand-scout-v{version}.zip") as archive:
+        assert archive.read("LICENSE").startswith(b"Mozilla Public License Version 2.0\n")
+        assert b"mozilla.org/MPL/2.0/" in archive.read("SOFTWARE-NOTICE.txt")
+        assert b"creativecommons.org/licenses/by/4.0/" in archive.read("DATA-NOTICE.txt")
         archive.extractall(extension)
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch_persistent_context(
