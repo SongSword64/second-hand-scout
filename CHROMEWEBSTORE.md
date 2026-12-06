@@ -35,7 +35,7 @@ Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use
 
 The packaged DATA-NOTICE.txt records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. The software license and branding still require owner decisions.
 
-The release packager writes consistent line endings and archive metadata for runtime text while preserving PNG bytes. CI compares packages built from LF and CRLF checkouts before uploading the checksummed ZIP.
+The release packager writes consistent line endings and archive metadata for runtime text while preserving PNG bytes. It stores the small runtime files without compression so different zlib versions produce the same archive bytes. CI compares packages built from LF and CRLF checkouts before uploading the checksummed ZIP.
 
 Clear all local data deletes notebook entries, saved drafts, cached comparisons, preferences, feedback and distance overrides from the current Chrome profile. The extension retains only an anonymous reset marker to prevent older panels from restoring deleted data. Granted Chrome host permissions can be revoked through Chrome's extension settings.
 

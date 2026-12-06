@@ -6,7 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from zipfile import ZipFile
+from zipfile import ZipFile, ZIP_STORED
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))["version"]
@@ -14,6 +14,7 @@ ARCHIVE_NAME = f"second-hand-scout-v{VERSION}.zip"
 
 with ZipFile(ROOT / "dist" / ARCHIVE_NAME) as original:
     runtime_members = original.namelist()
+    assert all(member.compress_type == ZIP_STORED for member in original.infolist())
 
 with TemporaryDirectory(prefix="second-hand-scout-package-") as directory:
     checkout = Path(directory)
