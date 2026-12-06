@@ -1,0 +1,7 @@
+# Dispatch adapter contract (shadow only)
+
+The planner is executable: python scripts/factory_shadow.py LEDGER --now EPOCH_SECONDS. It reads state and proposes the first eligible task in owner-approved ledger order; it does not claim, launch, write, or authenticate. Record human choice and divergence using compare(). Agreement is diagnostic, not proof of quality.
+
+A future execution adapter must authenticate controller and worker, atomically claim a versioned task, pass only approved intent/resources/constraints and scope, use a dedicated worktree/branch, enforce attempt/time budgets, observe actual process state, capture sanitized evidence and terminate or quarantine on failure. A heartbeat must come from the worker or observed process, not the planner. Requeue only after confirming prior execution ended. Never execute shell commands sourced from issues or PR comments. No new credentials, permission grants, paid calls or release actions.
+
+Canary: use the existing regression scenarios first, then a human-supervised real task with dispatch disabled, compare proposed versus actual choices and record accepted outcomes, intervention time and deviations. Repeat on a second project before promotion. Live Codex CLI dispatch and cross-machine coordination remain blocked until a trusted execution environment and authenticated adapter are available. Roll back by reverting this PR; no runtime changes.
