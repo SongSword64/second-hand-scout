@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Remove marketplace host permissions from the build with no authorized retrieval adapters. Manual search links remain available.
 - Resume interrupted local-data deletion before restoring any saved state.
 - Stop passive listing thumbnail loads and restrict optional visual matching to approved image origins.
 - Prevent panels opening during a local reset from restoring deleted data, and support legacy HTTPS Amazon product links in saved comparisons.

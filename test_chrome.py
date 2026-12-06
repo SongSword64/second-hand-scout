@@ -32,6 +32,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
         try:
             worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker")
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
+            assert worker.evaluate("chrome.runtime.getManifest().optional_host_permissions") == ["https://www.amazon.com/*"]
             worker.evaluate("""() => chrome.storage.local.set({records: [
                 {id:'valid', source:'Valid saved product', title:'Fixture', price:9, total:9,
                  url:'https://amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
