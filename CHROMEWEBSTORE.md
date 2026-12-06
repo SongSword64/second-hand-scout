@@ -2,7 +2,7 @@
 
 Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare an Amazon product with secondhand listings and estimated acquisition costs. Category candidate: Shopping. Short description: Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.
 
-The packaged Chromium smoke covers extension initialization, local draft persistence, and manual single-link and bulk tab creation in a clean, offline profile. It verifies that bulk opening follows the saved marketplace selection without host grants. Live marketplace access and release authorization require separate evidence.
+The packaged Chromium smoke covers extension initialization, local draft persistence, manual single-link and bulk tab creation, and an observed MV3 worker stop and restart in a clean, offline profile. It verifies that the panel restores saved data after restart and that bulk opening follows the saved marketplace selection without host grants. Live marketplace access and release authorization require separate evidence.
 
 Amazon product extraction checks for a supported HTTPS product URL before requesting script injection. The injected function checks the actual document against the expected product before reading page content. The panel discards results when the active tab or product changes during the read.
 
