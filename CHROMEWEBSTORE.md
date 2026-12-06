@@ -20,7 +20,7 @@ The marketplace authorization list is empty in this build. Selected marketplaces
 | tabs | Identify whether the active tab is an Amazon product before requesting site access or running extraction. Observe tab navigation while the panel is open. |
 | https://www.amazon.com/* | Optional product identification and navigation tracking. |
 
-The current manifest declares no marketplace host permissions. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
+The current manifest declares no marketplace host permissions. The manual-search build hides automated retrieval controls and explains that collection is unavailable. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
 
 Where retrieval is enabled, an automatic comparison checks for existing access and skips the request if access is missing. A manual comparison may request access. If access is declined, the user can still open the site's normal search link.
 
@@ -56,7 +56,7 @@ This text describes the current build with marketplace retrieval and image match
 
 ### What SecondHandScout reads and saves
 
-When Chrome allows access to an Amazon product tab, SecondHandScout reads product details such as its URL, title, identifier, displayed price, options and specifications. It uses those details to build searches and help you compare costs. If you enable Amazon tracking, the extension can update the product when you navigate to another supported Amazon product tab while the side panel is open.
+When Chrome allows access to an Amazon product tab, SecondHandScout reads product details such as its URL, title, identifier, displayed price, options and specifications. The local product draft can also contain the product image URL. This build does not fetch that image. SecondHandScout uses product details to build searches and help you compare costs. If you enable Amazon tracking, the extension can update the product when you navigate to another supported Amazon product tab while the side panel is open.
 
 SecondHandScout saves information in the current Chrome profile. This includes your search drafts, selected marketplaces, ZIP code and region, comparison entries, cost settings and distance overrides. Older installations may also retain marketplace results and matching feedback from development builds. The extension does not send this local history to its developer.
 
