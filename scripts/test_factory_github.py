@@ -1,0 +1,63 @@
+import unittest
+from unittest.mock import patch
+
+from factory_github import ci, reviews
+
+
+class GitHubEvidenceTests(unittest.TestCase):
+    def test_ci_bindings_pagination_and_latest_attempt(self):
+        repo = "owner/repo"
+        run = {"head_sha": "head", "head_branch": "main", "event": "push",
+               "repository": {"full_name": repo}, "workflow_id": 12, "id": 1,
+               "run_number": 1, "run_attempt": 1, "status": "completed",
+               "conclusion": "success", "html_url": "https://github.com/owner/repo/actions/runs/1"}
+        job = {"name": "test-and-package", "conclusion": "success", "steps": [
+            {"name": name, "conclusion": "success"} for name in (
+                "Verify the event revision", "Factory coordination regressions",
+                "Syntax and regression tests", "Mocked Chromium fixture",
+                "Package runtime files and validate version",
+                "Install packaged extension in isolated Chromium",
+            )
+        ]}
+        wrong = {"head_sha": "other", "head_branch": "other", "event": "pull_request",
+                 "repository": {"full_name": "owner/fork"}, "workflow_id": 13}
+        for key, value in wrong.items():
+            with self.subTest(key=key), patch("factory_github.gh", side_effect=[
+                {"id": 12}, [{"workflow_runs": []}, {"workflow_runs": [dict(run, **{key: value})]}]
+            ]) as api:
+                self.assertEqual(ci(repo, "main", "head"), [])
+                self.assertEqual(api.call_count, 2)
+
+        with patch("factory_github.gh", side_effect=[
+            {"id": 12}, [{"workflow_runs": []}, {"workflow_runs": [run]}],
+            [{"jobs": []}, {"jobs": [job]}],
+        ]) as api:
+            self.assertEqual({e["level"] for e in ci(repo, "main", "head")},
+                             {"unit", "mocked", "isolated", "packaged", "integration"})
+            self.assertIn("--paginate", api.call_args_list[1].args)
+            self.assertIn("--paginate", api.call_args_list[2].args)
+
+        for status, conclusion in (("completed", "failure"), ("in_progress", None)):
+            newest = dict(run, run_attempt=2, status=status, conclusion=conclusion)
+            with patch("factory_github.gh", side_effect=[
+                {"id": 12}, [{"workflow_runs": [run]}, {"workflow_runs": [newest]}],
+                [{"jobs": [job]}],
+            ]) as api:
+                self.assertEqual(ci(repo, "main", "head"), [])
+                self.assertIn("/attempts/2/", api.call_args.args[-1])
+
+    def test_restored_inline_text_still_invalidates_prior_disposition(self):
+        base = {"id": 1, "pull_request_url": "https://api.github.com/repos/owner/repo/pulls/2",
+                "body": "original", "html_url": "https://github.com/owner/repo/pull/2",
+                "updated_at": "first", "user": {"login": "reviewer"}}
+        with patch("factory_github.discover", side_effect=[[base], [dict(base, updated_at="later")]]), \
+             patch("factory_github.thread_states", return_value={1: {"resolved": False}}), \
+             patch("factory_github.pages", return_value=[]):
+            original = reviews("owner/repo", [2])[0]
+            restored = reviews("owner/repo", [2])[0]
+        self.assertEqual(original["body"], restored["body"])
+        self.assertNotEqual(original["updated_at"], restored["updated_at"])
+
+
+if __name__ == "__main__":
+    unittest.main()

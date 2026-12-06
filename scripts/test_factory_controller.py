@@ -42,14 +42,21 @@ class ControllerTests(unittest.TestCase):
             with self.assertRaises(ValueError): apply(p,{"version":0,"action":"record"})
     def test_slow_observation_expires(self):
         from factory_controller import observe
-        with patch("factory_controller.time.time", return_value=1), \
-             patch("factory_controller.gh", return_value={"sha": "head"}), \
+        now = 1
+
+        def slow_api(*args):
+            nonlocal now
+            now = 62
+            return {"sha": "head"}
+
+        with patch("factory_controller.time.time", side_effect=lambda: now), \
+             patch("factory_controller.gh", side_effect=slow_api), \
              patch("factory_controller.pages", return_value=[]), \
              patch("factory_controller.reviews", return_value=[]), \
              patch("factory_controller.ci", return_value=[]):
             observation = observe("owner/repo", "main", [])
         with self.assertRaisesRegex(ValueError, "fresh observation"):
-            step({"tasks": []}, {"action": "plan"}, 62, observation)
+            step({"tasks": []}, {"action": "plan"}, now, observation)
 
     def test_admit_normalizes_issue(self):
         proposal = {"id": "proposal", "issue": "#1", "scope": ["a"],
@@ -78,11 +85,30 @@ class ControllerTests(unittest.TestCase):
         mission = step(mission, disposal, 1, observation)
         mission = step(mission, disposal, 1, observation)
         self.assertEqual(len(mission["dispositions"]), 1)
+        with self.assertRaisesRegex(ValueError, "conflicting disposition"):
+            step(mission, dict(disposal, decision="existing-issue"), 1, observation)
         with self.assertRaisesRegex(ValueError, "missing candidate evidence"):
             step(mission, command, 1, observation)
         observation["ci"] = [dict(report, reference="authenticated run")]
         result = step(mission, command, 1, observation)
         self.assertEqual(result["tasks"][0]["evidence"][0]["reference"], "authenticated run")
         self.assertEqual(result["tasks"][0]["state"], "accepted")
+
+    def test_backlog_requires_independence_and_rechecks_revision(self):
+        task = {"id": "task", "issue": 49, "state": "review", "scope": ["a"], "owner": "worker"}
+        m = {"controller": "reviewer", "tasks": [task]}
+        observation = {"revision": "first", "observed_at": 1, "issues": {"49": "open"}}
+        criteria = [{"status": "verified", "revision": "first", "task": "task",
+                     "reviewer": "reviewer", "evidence": "CI"}]
+        command = {"action": "backlog", "issue": 49, "criteria": criteria,
+                   "actor": "reviewer", "reason": "reviewed evidence"}
+        with self.assertRaisesRegex(ValueError, "independent reviewer"):
+            step(dict(m, tasks=[dict(task, owner="reviewer")]), command, 1, observation)
+        m = step(m, command, 1, observation)
+        self.assertTrue(m["reconciliation"]["backlog"]["49"]["close_candidate"])
+        m = step(m, {"action": "plan"}, 1, dict(observation, revision="second"))
+        self.assertFalse(m["reconciliation"]["backlog"]["49"]["close_candidate"])
+        self.assertEqual(m["reconciliation"]["backlog"]["49"]["remaining"][0]["status"], "actionable")
+        self.assertEqual(m["acceptance_criteria"]["49"][0]["status"], "verified")
 
 if __name__=="__main__": unittest.main()
