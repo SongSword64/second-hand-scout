@@ -11,6 +11,7 @@ from factory_proposals import rank, intervention
 from factory_reconcile import gh
 
 def observe(repo, branch, tasks):
+    started=time.time()
     revision=gh("api",f"repos/{repo}/commits/{branch}")["sha"]
     issues={}
     for task in tasks:
@@ -18,10 +19,12 @@ def observe(repo, branch, tasks):
         if n is not None and str(n) not in issues:
             if not str(n).isdigit(): raise ValueError("numeric issue required")
             issues[str(n)]=gh("api",f"repos/{repo}/issues/{n}")["state"]
-    return {"revision":revision,"issues":issues,"observed_at":time.time()}
+    return {"revision":revision,"issues":issues,"observed_at":started}
 
 def step(m, command, now, observation=None):
     m=copy.deepcopy(m)
+    command=copy.deepcopy(command)
+    observation=copy.deepcopy(observation)
     action=command["action"]
     if action=="plan":
         if not observation or not observation.get("revision") or not 0<=now-observation["observed_at"]<=60:
@@ -41,6 +44,9 @@ def step(m, command, now, observation=None):
             raise ValueError("controller admission required")
         p=next(p for p in m["proposals"] if p["id"]==command["task"])
         t=copy.deepcopy(p)
+        issue=str(t["issue"]).removeprefix("#")
+        if not issue.isdigit() or int(issue)<1: raise ValueError("invalid issue")
+        t["issue"]=int(issue)
         t.update(state="ready",approval_required=True)
         m["tasks"].append(t)
         m["proposals"].remove(p)
@@ -53,7 +59,7 @@ def step(m, command, now, observation=None):
             if not observation: raise ValueError("fresh observation required")
             m=step(m,{"action":"plan"},now,observation)
             if command["task"] not in m["plan"]["eligible"]: raise ValueError("not reconciled eligible")
-        if action=="requeue" and not command.get("worker_stopped"):
+        if action=="requeue" and command.get("worker_stopped") is not True:
             raise ValueError("confirm prior worker stopped")
         if action=="accept":
             t=next(t for t in m["tasks"] if t["id"]==command["task"])
