@@ -141,21 +141,28 @@ class LocalTests(unittest.TestCase):
         observer = lambda *_: {"repo": "owner/repo", "branch": "main", "observed_at": time.time(),
                                 "revision": "fixture", "issues": {"50": "open"}}
 
-        for expected in ("timed-out", "cancelled"):
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as temporary:
+        for expected, interrupt_claim in (("timed-out", False), ("cancelled", False), ("cancelled", True)):
+            with self.subTest(expected=expected, during_claim=interrupt_claim), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 ledger = root / "ledger.json"
                 ledger.write_text(json.dumps(mission), encoding="utf-8")
                 runner = Mock(side_effect=lambda *args: request_termination(None, None))
 
                 setup = Mock(return_value=("timed-out" if expected == "timed-out" else "completed", None))
+
+                def mutate(path, command):
+                    result = apply(path, command, observer=observer)
+                    if command["action"] == "claim" and interrupt_claim:
+                        signal.raise_signal(signal.SIGINT)
+                    return result
+
                 with patch("factory_local.git", return_value="https://github.com/owner/repo"):
                     result = supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
                                        "fixture", command_factory=lambda: ["fixture"], process_runner=runner,
-                                       setup_runner=setup,
-                                       mutate=lambda p, command: apply(p, command, observer=observer))
+                                       setup_runner=setup, mutate=mutate)
                 self.assertEqual(result["status"], expected)
-                self.assertEqual(runner.call_count, int(expected == "cancelled"))
+                self.assertEqual(setup.call_count, int(not interrupt_claim))
+                self.assertEqual(runner.call_count, int(expected == "cancelled" and not interrupt_claim))
                 saved = json.loads(ledger.read_text(encoding="utf-8"))
                 self.assertEqual(saved["tasks"][0]["worker_result"]["status"], expected)
                 self.assertEqual(saved["tasks"][0]["state"], "stale")

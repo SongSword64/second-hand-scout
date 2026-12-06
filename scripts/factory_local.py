@@ -39,7 +39,7 @@ def authorization(ledger, task_id, controller):
 
 
 @contextmanager
-def defer_launch_signals():
+def defer_interrupts():
     received = []
     handlers = {}
     if threading.current_thread() is threading.main_thread():
@@ -70,7 +70,7 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
     child = None
     job = None
     try:
-        with defer_launch_signals() as interrupted:
+        with defer_interrupts() as interrupted:
             child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
                                      stderr=subprocess.DEVNULL, start_new_session=not windows)
         if interrupted:
@@ -179,11 +179,7 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
                     raise
                 time.sleep(min(0.05, max(0, retry_until - time.monotonic())))
 
-    change("claim", task=task_id, actor=worker)
-    start = time.monotonic()
-    deadline = start + limit
-    if mission_deadline is not None:
-        deadline = min(deadline, start + mission_deadline - time.time())
+    start = None
     status, code = "escalated", None
 
     def heartbeat():
@@ -191,6 +187,14 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
                task=task_id, actor=worker)
 
     try:
+        with defer_interrupts() as interrupted:
+            change("claim", task=task_id, actor=worker)
+            start = time.monotonic()
+        if interrupted:
+            raise TerminationRequested()
+        deadline = start + limit
+        if mission_deadline is not None:
+            deadline = min(deadline, start + mission_deadline - time.time())
         if cancel_file.exists():
             status = "cancelled"
         elif time.monotonic() >= deadline:
@@ -226,8 +230,9 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
         status = "cancelled"
     finally:
         # An unexpected launch/control error keeps the reservation quarantined.
-        change("worker-result", time.monotonic() + 2, task=task_id, actor=worker,
-               status=status, exit_code=code, elapsed_seconds=time.monotonic() - start, branch=branch)
+        if start is not None:
+            change("worker-result", time.monotonic() + 2, task=task_id, actor=worker,
+                   status=status, exit_code=code, elapsed_seconds=time.monotonic() - start, branch=branch)
     return {"status": status, "exit_code": code, "worktree": str(path), "branch": branch}
 
 
