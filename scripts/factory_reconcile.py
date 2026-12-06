@@ -4,7 +4,7 @@ import json
 import subprocess
 
 def gh(*args):
-    return json.loads(subprocess.check_output(["gh", *args], text=True))
+    return json.loads(subprocess.check_output(["gh", *args], encoding="utf-8", timeout=30))
 
 def classify(pr, integration, ancestor):
     if not pr.get("mergedAt"):
