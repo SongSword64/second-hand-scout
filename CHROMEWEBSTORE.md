@@ -66,6 +66,17 @@ Use **Clear all local data** in the side panel to remove saved drafts, preferenc
 
 Before publishing the policy, confirm the release operator and support contact, review the exact submitted package, complete the Developer Dashboard disclosure and publish a stable policy URL. If authorized retrieval, image matching or a backend is added, revise this text to describe the actual data transfers, recipients and retention before enabling the feature.
 
+## Draft store listing for the manual-search build
+
+**Short description** — Open secondhand searches for the product you are viewing and save price comparisons in a local notebook.
+
+**Description** — Search secondhand marketplaces from the Chrome side panel. Use an Amazon product as your starting point or enter a search term yourself. Choose the marketplaces you want, then open a search link to browse that site. Save prices and estimated costs in the notebook to compare options before you buy. Purchases stay on the marketplace.
+
+Draft screenshots from the installed extension with synthetic entries and networking disabled. Capture the approved release build after confirming scope and branding.
+
+- [Choose marketplaces and open searches](docs/store-draft/manual-search.jpg)
+- [Save a local price comparison](docs/store-draft/local-notebook.jpg)
+
 ## Review checklist (blocking)
 - [ ] Verify each permission against actual code and remove redundant/broad access.
 - [ ] Review marketplace terms and authorization for automated requests; disable unsupported sources if necessary.
