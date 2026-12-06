@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Restrict automated marketplace requests to the selected adapter's search endpoints, request only the needed hosts, and stop on redirects.
 - Add a confirmed reset for all extension data stored in the current Chrome profile.
 - Check the active tab and document before reading an Amazon product.
 - Validate saved product and marketplace listing links before making them clickable.
