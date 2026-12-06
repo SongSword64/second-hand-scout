@@ -21,11 +21,22 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
         try:
             worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker")
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
+            worker.evaluate("""() => chrome.storage.local.set({records: [
+                {id:'valid', source:'Valid saved product', title:'Fixture', price:9, total:9,
+                 url:'https://www.amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
+                {id:'invalid', source:'Invalid saved destination', title:'Fixture', price:9, total:9,
+                 url:'https://www.amazon.com.example.com/dp/B0CNY1YVDD'},
+            ]})""")
             page = browser.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html")
             expect(page.locator("#status")).to_contain_text("Enter a product manually")
+            expect(page.get_by_role("link", name="Valid saved product")).to_have_attribute(
+                "href", "https://www.amazon.com/dp/B0CNY1YVDD"
+            )
+            expect(page.get_by_text("Invalid saved destination")).to_be_visible()
+            expect(page.get_by_role("link", name="Invalid saved destination")).to_have_count(0)
             expect(page.locator("#collectStatus")).to_contain_text("unavailable in this build")
             expect(page.locator("#collect")).to_be_disabled()
             expect(page.locator("#collectCurrent")).to_be_disabled()

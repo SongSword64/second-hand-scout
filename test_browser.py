@@ -62,5 +62,20 @@ with sync_playwright() as p:
  assert page.locator('#candidates').get_by_role('heading', name='eBay').count()==0
  assert page.evaluate('window.__permissionRequests')==[['https://classifieds.ksl.com/*']]
  assert page.evaluate('window.__tabs')==0
+ page.evaluate("""() => {
+     const row = candidatesByKey[key].items[0];
+     candidatesByKey[key].items = [
+         {...row, url:'https://classifieds.ksl.com/listing/123?tracking=example#test'},
+         {...row, url:'https://classifieds.ksl.com.example.com/listing/123'},
+         {...row, url:'https://example.com@classifieds.ksl.com/listing/123'},
+         {...row, url:'https://classifieds.ksl.com/search'},
+         {...row, url:'javascript:void(0)'},
+     ];
+     settings.expandAll = true;
+     renderCandidates();
+ }""")
+ listing_links = page.locator('#candidates').get_by_role('link', name='Show listing')
+ assert listing_links.count()==1
+ assert listing_links.get_attribute('href')=='https://classifieds.ksl.com/listing/123'
  assert not errors,errors
  b.close()

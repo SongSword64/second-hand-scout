@@ -4,6 +4,8 @@ Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare 
 
 The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
 
+Notebook and cached listing destinations are validated before display as links. Missing or invalid destinations appear as text. Product links use canonical Amazon URLs and marketplace listing links omit query parameters and fragments.
+
 The marketplace authorization list is empty in this build. Selected marketplaces can still show manually opened search links, including the eBay sold search. Opening a link sends the search criteria to that marketplace through normal browser navigation and does not request extension host access. Marketplace permission prompts, automated collection, cached listing results and the in-extension eBay sold sample require both packaged authorization and local user selection. Automated retrieval and matching are exercised with synthetic responses. A release that meets the automatic retrieval requirement needs documented access for at least one adapter.
 
 ## Permission justifications (manifest 0.9.0)
