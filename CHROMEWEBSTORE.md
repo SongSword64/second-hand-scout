@@ -4,6 +4,8 @@ Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare 
 
 The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
 
+Amazon product extraction checks for a supported HTTPS product URL before requesting script injection. The injected function checks the actual document against the expected product before reading page content. The panel discards results when the active tab or product changes during the read.
+
 Notebook and cached listing destinations are validated before display as links. Missing or invalid destinations appear as text. Product links use canonical Amazon URLs and marketplace listing links omit query parameters and fragments.
 
 The marketplace authorization list is empty in this build. Selected marketplaces can still show manually opened search links, including the eBay sold search. Opening a link sends the search criteria to that marketplace through normal browser navigation and does not request extension host access. Marketplace permission prompts, automated collection, cached listing results and the in-extension eBay sold sample require both packaged authorization and local user selection. Automated retrieval and matching are exercised with synthetic responses. A release that meets the automatic retrieval requirement needs documented access for at least one adapter.
@@ -29,6 +31,13 @@ Reads product page content/URL, product attributes and variants, prices, listing
 
 Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. Third-party data: CC BY 4.0 ZIP subset, see README. Software license undecided.
 
+## Draft reviewer walkthrough
+
+1. Start Chrome with a clean profile. Install the review build and click the SecondHandScout toolbar icon to open its side panel.
+2. Enter a product name, ZIP code and marketplace region. Select KSL Classifieds and clear eBay. Confirm the search links reflect the selection. Click a selected link to open the site's normal search. The panel asks for no marketplace host access in the manual search flow.
+3. Enter a listing price and save a notebook entry. Close and reopen the panel and confirm that the entry and marketplace selections persist. Remove the test entry when finished.
+4. Update this walkthrough for the final release candidate with each authorized retrieval path, its permissions and an approved way for reviewers to verify results. The current development package supports the manual flow with an empty retrieval allowlist.
+
 ## Review checklist (blocking)
 - [ ] Verify each permission against actual code and remove redundant/broad access.
 - [ ] Review marketplace terms and authorization for automated requests; disable unsupported sources if necessary.
@@ -43,9 +52,9 @@ Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use
 Official references: https://developer.chrome.com/docs/extensions/ai/build-with-ai ; https://developer.chrome.com/docs/webstore/program-policies/policies ; https://developer.chrome.com/docs/webstore/cws-dashboard-privacy .
 
 ## Readiness review — 2026-12-05 (proposed changes, not yet merged)
-- Direct fetch now omits credentials and referrer; this does not authorize collection or guarantee authenticated results. Remote thumbnails and user-opened pages have separate network behavior. Fixture asserts direct fetch options; CI and live browser verification outstanding.
-- Runtime ZIP packaging now includes icons/scout.svg and checks local script/image/stylesheet references. Build and clean install remain unverified.
+- Direct fetch omits credentials and referrer. The mocked Chromium fixture verifies those options. Remote thumbnails and user-opened pages have separate network behavior. Live marketplace authorization and verification remain open.
+- Runtime ZIP packaging includes icons/scout.svg and checks local script/image/stylesheet references. Draft PR #17 passed the packaged installation smoke test in hosted Chromium.
 - Meta states unauthorized automation violates its terms: https://about.fb.com/news/2021/04/how-we-combat-scraping/ . Craigslist explicitly restricts copying/collection and aggregation: https://www.craigslist.org/about/terms.of.use/en . eBay requires express permission for automated access: https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259 . KSL Classifieds terms: https://www.ksl.com/article/50077580/ksl-classifieds-terms-of-use ; general terms still require review. No source authorization established; user-opened collection is not inherently exempt.
 - Release gate: before submission, document authorization for each automated adapter or disable both direct and rendered-page extraction for that source. Preserve manually opened search links and notebook as a possible reduced-scope release; review Amazon extraction separately. Do not represent this build as submission-ready.
 - Initial CI checkout failed before testing (run 47566838375); exact Git revision must be independently retrievable. No unverified fallback checkout.
-- Next security work: validate persisted/candidate URLs before display, restrict network destinations and redirects, minimize permissions, implement complete local reset with concurrent-write tests, verify no unrelated page reads and audit image requests. Draft privacy policy after scope decision; owner approves disclosure and release.
+- Remaining security work includes restricting network destinations and redirects, minimizing permissions, auditing image requests, and testing complete local reset against concurrent writes. Finalize the privacy policy after the release scope is decided.
