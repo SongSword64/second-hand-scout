@@ -46,6 +46,11 @@ def observe(repo, branch, tasks):
             "ci": ci(repo, branch, revision), "observed_at": started}
 
 
+def criterion_owner(m, issue, criterion):
+    return next((task.get("owner") for task in m["tasks"]
+                 if task["id"] == criterion.get("task") and str(task.get("issue")) == issue), None)
+
+
 def reconcile(m, observation, now):
     if (not observation or not observation.get("revision")
             or not 0 <= now - observation["observed_at"] <= 60):
@@ -56,10 +61,21 @@ def reconcile(m, observation, now):
     revision = observation["revision"]
     findings = pending(observation.get("reviews", []), m.get("dispositions", []), revision)
     m["observation"] = observation
+    backlog = {}
+    for issue, criteria in m.get("acceptance_criteria", {}).items():
+        current = []
+        for criterion in criteria:
+            if criterion["status"] == "verified":
+                implementer = criterion_owner(m, issue, criterion)
+                if (criterion["revision"] != revision or not implementer
+                        or criterion["reviewer"] == implementer):
+                    criterion = dict(criterion, status="actionable",
+                                     reason="independent verification required at the observed revision")
+            current.append(criterion)
+        backlog[issue] = acceptance(current)
     m["reconciliation"] = {
         "pending_reviews": [finding["id"] for finding in findings],
-        "backlog": {issue: acceptance(criteria)
-                    for issue, criteria in m.get("acceptance_criteria", {}).items()},
+        "backlog": backlog,
     }
 
 
@@ -117,8 +133,13 @@ def step(m, command, now, observation=None):
         record = disposition(finding, observation["revision"], command["decision"],
                              command["reason"], command["reference"])
         records = m.setdefault("dispositions", [])
-        if pending([finding], records, observation["revision"]):
+        prior = next((entry for entry in records if
+                      (entry["id"], entry["updated_at"], entry["revision"]) ==
+                      (record["id"], record["updated_at"], record["revision"])), None)
+        if prior is None:
             records.append(record)
+        elif prior != record:
+            raise ValueError("finding already has a conflicting disposition")
         reconcile(m, observation, now)
     elif action == "backlog":
         require_controller(m, command)
@@ -129,11 +150,13 @@ def step(m, command, now, observation=None):
         criteria = command["criteria"]
         acceptance(criteria)
         for criterion in criteria:
-            if criterion["status"] == "verified" and (
-                criterion["revision"] != observation["revision"]
-                or criterion["reviewer"] != command["actor"]
-            ):
-                raise ValueError("verification must name the reviewer and observed revision")
+            if criterion["status"] != "verified":
+                continue
+            implementer = criterion_owner(m, issue, criterion)
+            if (criterion["revision"] != observation["revision"]
+                    or criterion["reviewer"] != command["actor"]
+                    or not implementer or implementer == command["actor"]):
+                raise ValueError("verification requires an independent reviewer, linked task and observed revision")
         m.setdefault("acceptance_criteria", {})[issue] = criteria
         reconcile(m, observation, now)
     elif action=="record":

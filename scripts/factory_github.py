@@ -64,6 +64,7 @@ def reviews(repo, numbers):
                     continue
                 record = {"id": f"{kind}:{item['id']}", "pr": number, "kind": kind,
                           "body": item.get("body"), "reference": item["html_url"],
+                          "source_updated_at": item.get("updated_at"),
                           "author": (item.get("user") or {}).get("login"),
                           "state": states[item["id"]] if kind == "inline" else item["state"]}
                 record["updated_at"] = hashlib.sha256(
