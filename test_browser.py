@@ -222,5 +222,34 @@ with sync_playwright() as p:
          assert race.locator('#query').input_value()=='', (stage,change)
          assert race.evaluate("async () => Object.keys((await chrome.storage.local.get()).drafts||{}).every(key=>key==='manual')"), (stage,change)
          race.close()
+ permissions = b.new_page()
+ permissions.on('pageerror',lambda e:errors.append(str(e)))
+ permissions.evaluate(mock_environment)
+ permissions.evaluate("""() => {
+     const get = chrome.storage.local.get;
+     chrome.storage.local.get = async (...args) => structuredClone(await get(...args));
+     window.__permissionChecks = [];
+     chrome.permissions.contains = async ({origins}) => {
+         window.__permissionChecks.push(origins);
+         return false;
+     };
+     chrome.permissions.request = async ({origins}) => {
+         window.__permissionRequests.push(origins);
+         return false;
+     };
+     return chrome.storage.local.set({settings:{autoCompare:true}});
+ }""")
+ permissions.set_content(partial_html)
+ permissions.wait_for_function("document.getElementById('collectStatus').textContent.includes('Automatic comparison skipped')")
+ assert permissions.evaluate('window.__permissionChecks')==[['https://classifieds.ksl.com/*']]
+ assert permissions.evaluate('window.__permissionRequests')==[]
+ assert permissions.evaluate('window.__requests')==[]
+ permissions.locator('#collect').click()
+ permissions.wait_for_function("document.getElementById('collectStatus').textContent.includes('Marketplace access was not granted')")
+ assert permissions.evaluate('window.__permissionRequests')==[['https://classifieds.ksl.com/*']]
+ assert permissions.evaluate('window.__requests')==[]
+ assert permissions.evaluate('window.__tabs')==0
+ assert permissions.locator('#sites').get_by_role('link', name='KSL Classifieds').is_visible()
+ assert permissions.locator('#candidates .candidate').count()==0
  assert not errors,errors
  b.close()
