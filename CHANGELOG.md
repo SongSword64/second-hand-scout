@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Enforce the marketplace response size limit while reading the response, before parsing listing HTML.
 - Remove marketplace host permissions from the build with no authorized retrieval adapters. Manual search links remain available.
 - Resume interrupted local-data deletion before restoring any saved state.
 - Stop passive listing thumbnail loads and restrict optional visual matching to approved image origins.

@@ -5,7 +5,7 @@ import os
 os.chdir(Path(__file__).resolve().parent)
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None),headless=True,args=['--no-sandbox']); page=b.new_page(); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
- mock_environment = '''()=>{if(!navigator.locks)Object.defineProperty(navigator,'locks',{value:{request:(_name,callback)=>callback()}});window.__requests=[];window.__extractCalls=0;window.__tabs=0;window.__permissionRequests=[];const product={asin:'B0CNY1YVDD',host:'www.amazon.com',title:'Sony headphones',brand:'Sony',kind:'headphones',model:'',price:'$100.00',variations:{},attributes:{},url:'https://www.amazon.com/dp/B0CNY1YVDD'};const store={zip:'84003',radius:'25',city:'saltlakecity'};const event={addListener(){}};window.chrome={storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}},tabs:{query:async()=>[{id:1,url:window.__activeUrl??product.url}],create:async()=>{window.__tabs++;},onActivated:event,onUpdated:event},scripting:{executeScript:async()=>{window.__extractCalls++;return [{result:product}]}},permissions:{request:async options=>{window.__permissionRequests.push(options.origins);return true},contains:async()=>true}};window.fetch=async (url,options)=>{if(options?.credentials!=='omit'||options?.referrerPolicy!=='no-referrer'||options?.redirect!=='manual')throw new Error('Unexpected marketplace request privacy options');window.__requests.push(url);let html='';const u=new URL(url);if(u.hostname.includes('ksl'))html='<article><a href="/listing/123"><h2>Sony headphones</h2><span>$40</span><span class="listing-location">Lehi, UT</span></a></article>';else if(u.hostname.includes('facebook'))html='<script type="application/json">'+JSON.stringify({id:'1234',marketplace_listing_title:'Sony headphones',listing_price:{formatted_amount:'$50'},location:{reverse_geocode:{city:'Lehi',state:'UT'}}})+'</script>';else if(u.hostname.includes('craigslist'))html='<li class="cl-search-result"><a href="https://www.craigslist.org/123.html"><h2>Sony headphones</h2></a><span class="priceinfo">$125</span><span class="result-location">Orem, UT</span></li>';else if(u.searchParams.has('LH_Sold'))html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$45</span><span>Sold Dec 2</span></li>';else html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span><span class="s-item__shipping">+$10 shipping</span></li>';return {ok:true,url,text:async()=>html};};}'''
+ mock_environment = '''()=>{if(!navigator.locks)Object.defineProperty(navigator,'locks',{value:{request:(_name,callback)=>callback()}});window.__requests=[];window.__extractCalls=0;window.__tabs=0;window.__permissionRequests=[];const product={asin:'B0CNY1YVDD',host:'www.amazon.com',title:'Sony headphones',brand:'Sony',kind:'headphones',model:'',price:'$100.00',variations:{},attributes:{},url:'https://www.amazon.com/dp/B0CNY1YVDD'};const store={zip:'84003',radius:'25',city:'saltlakecity'};const event={addListener(){}};window.chrome={storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}},tabs:{query:async()=>[{id:1,url:window.__activeUrl??product.url}],create:async()=>{window.__tabs++;},onActivated:event,onUpdated:event},scripting:{executeScript:async()=>{window.__extractCalls++;return [{result:product}]}},permissions:{request:async options=>{window.__permissionRequests.push(options.origins);return true},contains:async()=>true}};window.fetch=async (url,options)=>{if(options?.credentials!=='omit'||options?.referrerPolicy!=='no-referrer'||options?.redirect!=='manual')throw new Error('Unexpected marketplace request privacy options');window.__requests.push(url);let html='';const u=new URL(url);if(u.hostname.includes('ksl'))html='<article><a href="/listing/123"><h2>Sony headphones</h2><span>$40</span><span class="listing-location">Lehi, UT</span></a></article>';else if(u.hostname.includes('facebook'))html='<script type="application/json">'+JSON.stringify({id:'1234',marketplace_listing_title:'Sony headphones',listing_price:{formatted_amount:'$50'},location:{reverse_geocode:{city:'Lehi',state:'UT'}}})+'</script>';else if(u.hostname.includes('craigslist'))html='<li class="cl-search-result"><a href="https://www.craigslist.org/123.html"><h2>Sony headphones</h2></a><span class="priceinfo">$125</span><span class="result-location">Orem, UT</span></li>';else if(u.searchParams.has('LH_Sold'))html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$45</span><span>Sold Dec 2</span></li>';else html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span><span class="s-item__shipping">+$10 shipping</span></li>';return {ok:true,url,body:new Response(html).body};};}'''
  page.evaluate(mock_environment)
  import re; html=Path('popup.html').read_text();html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+Path(m[1]).read_text(encoding='utf-8').replace('const releaseMarkets = [];', "const releaseMarkets = ['KSL','Facebook','Craigslist','eBay'];").replace('</script','<\\/script')+'</script>',html);page.set_content(html);page.wait_for_function("document.getElementById('query').value==='Sony headphones'");page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('No search tabs opened')");assert page.locator('.candidate').count()==4,page.locator('#candidates').inner_text();assert page.locator('.saving-badge.positive').count()>=2;assert page.locator('.saving-badge.negative').count()==1;assert 'Delivered total: $50.00' in page.locator('#candidates').inner_text();assert 'median $45.00' in page.locator('#historyResult').inner_text();assert page.evaluate('window.__tabs')==0;assert page.evaluate('window.__requests.length')==5;page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('cached')");assert page.evaluate('window.__requests.length')==5;assert not errors,errors;print('Browser fixture: 4 source cards, positive/negative badges, shipping, sold median, zero tab creation, cache reuse; passed')
  page.locator('#marketplaces').get_by_label('eBay', exact=True).uncheck()
@@ -29,7 +29,7 @@ with sync_playwright() as p:
          const release = () => resolve({
              ok: true,
              url,
-             text: async () => '<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span></li>',
+             body: new Response('<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span></li>').body,
          });
          options.signal.addEventListener('abort', () => {
              window.__aborted = (window.__aborted || 0) + 1;
@@ -88,7 +88,7 @@ with sync_playwright() as p:
      let bodyReads = 0;
      window.fetch = async (url, options) => {
          calls.push({url, redirect:options.redirect});
-         return {type:'opaqueredirect', status:0, text:async () => {bodyReads++;}};
+         return {type:'opaqueredirect', status:0, get body(){bodyReads++;return null;}};
      };
      window.__destinationErrors = [];
      for (const entry of [
@@ -109,6 +109,42 @@ with sync_playwright() as p:
  ]
  assert page.evaluate('window.__destinationCalls.map(call=>call.redirect)')==['manual']
  assert page.evaluate('window.__bodyReads')==0
+ body_result = page.evaluate("""async () => {
+     const signal = new AbortController().signal;
+     const search = searches.find(entry => entry.name === 'KSL Classifieds');
+     let cancelled = false;
+     let parsed = 0;
+     const createElement = document.createElement.bind(document);
+     document.createElement = (...args) => {
+         if(args[0] === 'template')parsed++;
+         return createElement(...args);
+     };
+     const failures = [];
+     try {
+         const stream = new ReadableStream({
+             start(controller) {
+                 controller.enqueue(new Uint8Array(maxListingBytes));
+                 controller.enqueue(new TextEncoder().encode('é'));
+             },
+             cancel() {cancelled = true;},
+         });
+         window.fetch = async () => new Response(stream, {headers:{'Content-Type':'text/html'}});
+         try {await fetchListings(search,signal);}
+         catch(error) {failures.push(error.message);}
+         for(const status of [401,403,429]) {
+             window.fetch = async () => new Response(null,{status});
+             try {await fetchListings(search,signal);}
+             catch(error) {failures.push(error.message);}
+         }
+         return {cancelled,parsed,failures};
+     } finally {
+         document.createElement = createElement;
+     }
+ }""")
+ assert body_result == {
+     'cancelled':True, 'parsed':0,
+     'failures':['Response too large','Login required','Access refused','Rate limited'],
+ }
  image_result = page.evaluate("""async () => {
      const signal = new AbortController().signal;
      const image = 'https://images.example.test/fixture.png';
