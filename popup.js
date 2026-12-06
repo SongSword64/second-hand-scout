@@ -1,7 +1,16 @@
 const $=id=>document.getElementById(id);let current=null,records=[],searches=[],key='',drafts={},strategy='manual',ready=false,sourceIsActive=false,candidatesByKey={},busy=false,excluded=[],settings={autoCompare:false,relax:true,history:true,imageMatch:false,expandAll:false,onlineTax:'0',localTax:'0',mileRate:'0.50'},distances={},feedback={},pendingAuto=false,expanded=new Set();
-let storageGeneration, storageInvalidated=false;
+const storageLock='second-hand-scout-storage';
+let storageGeneration, storageInitialized=false, storageInvalidated=false;
+function readLocal(keys){
+  return navigator.locks.request(storageLock,async()=>{
+    const saved=await chrome.storage.local.get(keys);
+    storageGeneration=saved.resetGeneration;
+    storageInitialized=true;
+    return saved;
+  });
+}
 function writeLocal(values){
-  return navigator.locks.request('second-hand-scout-storage',async()=>{
+  return navigator.locks.request(storageLock,async()=>{
     const {resetGeneration}=await chrome.storage.local.get('resetGeneration');
     if(resetGeneration!==storageGeneration)return;
     await chrome.storage.local.set(values);
@@ -12,7 +21,7 @@ const fields=['query','price','extra','source'];
 function persist(){if(!ready)return Promise.resolve();const prefs={zip:$('zip').value,radius:$('radius').value,city:$('city').value};if(key){drafts[key]={product:current,strategy,excluded:[...excluded],...Object.fromEntries(fields.map(k=>[k,$(k).value]))};const keys=Object.keys(drafts);if(keys.length>100)delete drafts[keys[0]];}return writeLocal({...prefs,drafts,lastKey:key,settings,distances,feedback});}
 function showIdentity(){const q=Market.queries(current||{},excluded);$('variations').textContent=Object.entries(current?.variations||{}).map(([k,v])=>`${k}: ${v}`).join(' · ');$('identity').textContent=current?.asin?`Brand: ${current.brand||'Unknown'} · Model: ${current.model||'Unknown'} · Type: ${current.kind||'Unknown'} · ASIN: ${current.asin} · Source: ${current.identitySource}`:'';for(const k of ['exact','broad','comparable']){$(k).disabled=!q[k];$(k).onclick=()=>{strategy=k;$('query').value=q[k];update();void persist()};}$('capture').disabled=!current?.asin;renderVariations();return q;}
 function reset(){const q=showIdentity();strategy=q.exact?'exact':q.broad?'broad':'manual';$('query').value=q.defaultQuery;$('price').value=Market.price(current?.price)??'';$('source').value=current?.host||'';$('extra').value='';}
-async function load(){const saved=await chrome.storage.local.get(['zip','radius','city','records','drafts','lastKey','candidatesByKey','settings','distances','feedback','selectedMarkets','resetGeneration']);storageGeneration=saved.resetGeneration;initMarketSettings(saved.selectedMarkets);for(const k of Object.keys(settings))if(saved.settings?.[k]!==undefined)settings[k]=saved.settings[k];distances=saved.distances||{};feedback=saved.feedback||{};for(const k of Object.keys(settings)){const el=$(k);if(el.type==='checkbox')el.checked=settings[k];else el.value=settings[k];}$('zip').value=saved.zip||'';$('radius').value=saved.radius||'25';$('city').value=saved.city||'';records=Array.isArray(saved.records)?saved.records:[];drafts=saved.drafts||{};candidatesByKey=saved.candidatesByKey||{};renderRecords();try{const tab=await activeTab();const asin=Market.asinFromUrl(tab?.url);if(asin){const p=await extractActiveProduct(tab,asin);if(p){current=p;key=p.asin;sourceIsActive=true;}}}catch{}if(!key&&saved.lastKey&&drafts[saved.lastKey]){key=saved.lastKey;current=drafts[key].product;}if(!key)key='manual';const cached=drafts[key];if(cached){for(const f of fields)$(f).value=cached[f]??'';strategy=cached.strategy||'manual';excluded=cached.excluded||[];const q=showIdentity();if(sourceIsActive&&strategy!=='manual')$('query').value=q[strategy]||q.defaultQuery;}else reset();$('status').textContent=sourceIsActive?'Amazon product detected. Choose a search strategy.':current?.asin?'Restored previous Amazon search. Enable Amazon tracking with Refresh product if needed.':'Enter a product manually or open an Amazon listing.';if(storageInvalidated){retirePanel();return;}ready=true;update();renderCandidates();showDiagnostics();await persist();if(!ready)return;void refreshActive();if(sourceIsActive&&settings.autoCompare&&saved.lastKey!==key)void runComparison(false);}
+async function load(){const saved=await readLocal(['zip','radius','city','records','drafts','lastKey','candidatesByKey','settings','distances','feedback','selectedMarkets','resetGeneration']);initMarketSettings(saved.selectedMarkets);for(const k of Object.keys(settings))if(saved.settings?.[k]!==undefined)settings[k]=saved.settings[k];distances=saved.distances||{};feedback=saved.feedback||{};for(const k of Object.keys(settings)){const el=$(k);if(el.type==='checkbox')el.checked=settings[k];else el.value=settings[k];}$('zip').value=saved.zip||'';$('radius').value=saved.radius||'25';$('city').value=saved.city||'';records=Array.isArray(saved.records)?saved.records:[];drafts=saved.drafts||{};candidatesByKey=saved.candidatesByKey||{};renderRecords();try{const tab=await activeTab();const asin=Market.asinFromUrl(tab?.url);if(asin){const p=await extractActiveProduct(tab,asin);if(p){current=p;key=p.asin;sourceIsActive=true;}}}catch{}if(!key&&saved.lastKey&&drafts[saved.lastKey]){key=saved.lastKey;current=drafts[key].product;}if(!key)key='manual';const cached=drafts[key];if(cached){for(const f of fields)$(f).value=cached[f]??'';strategy=cached.strategy||'manual';excluded=cached.excluded||[];const q=showIdentity();if(sourceIsActive&&strategy!=='manual')$('query').value=q[strategy]||q.defaultQuery;}else reset();$('status').textContent=sourceIsActive?'Amazon product detected. Choose a search strategy.':current?.asin?'Restored previous Amazon search. Enable Amazon tracking with Refresh product if needed.':'Enter a product manually or open an Amazon listing.';if(storageInvalidated){retirePanel();return;}ready=true;update();renderCandidates();showDiagnostics();await persist();if(!ready)return;void refreshActive();if(sourceIsActive&&settings.autoCompare&&saved.lastKey!==key)void runComparison(false);}
 function update(){const q=$('query').value.trim(),zip=$('zip').value.trim(),radius=$('radius').value,city=$('city').value.trim();$('sites').replaceChildren();searches=[];updateMarketButtons();$('all').disabled=true;$('validation').textContent='';if(!/^\d{5}$/.test(zip)||! /^[a-z0-9-]+$/i.test(city)){$('validation').textContent='Enter a five-digit ZIP and a valid region.';return}if(!q)return;searches=Market.links(q,zip,radius,city).filter(s=>marketSelected(s));$('all').disabled=!searches.length;for(const s of searches){const box=node('div','','site'),a=node('a',s.name);a.href=s.url;a.target='_blank';a.rel='noopener';a.onclick=async e=>{e.preventDefault();await persist();if(marketSelected(s))await chrome.tabs.create({url:s.url});};box.append(a,node('span',s.type));if(s.note)box.append(node('div',s.note,'note'));$('sites').append(box);}}
 function renderRecords(){const root=$('records');root.replaceChildren();for(const r of [...records].sort((a,b)=>a.total-b.total)){const b=node('div','','record');const url=amazonProductLink(r.url);const label=node(url?'a':'span',r.source);if(url){label.href=url;label.target='_blank';label.rel='noopener noreferrer'}b.append(label,node('strong',`$${r.total.toFixed(2)}`),node('div',r.title+' · price $'+r.price.toFixed(2),'note'));const del=node('button','Remove','secondary');del.onclick=async()=>{records=records.filter(x=>x.id!==r.id);await writeLocal({records});renderRecords()};b.append(del);root.append(b);}}
 async function add(capture){const p=Market.price($('price').value),t=Market.total($('price').value,$('extra').value);if(t===null){$('status').textContent='Enter a valid numeric price and optional costs.';return}if(capture&&!current){$('status').textContent='No accessible current product page.';return}records.push({id:crypto.randomUUID(),title:(capture?Market.clean(current.title):$('query').value)||'Untitled',source:$('source').value||(capture?current.host:'Manual'),price:p,total:t,url:capture?amazonProductLink(current.url):null});await writeLocal({records});renderRecords();$('status').textContent='Comparison saved locally.';}
@@ -52,6 +61,7 @@ function safeHttpsUrl(value){
 }
 function amazonProductLink(value){
   const url=safeHttpsUrl(value);
+  if(url?.hostname==='amazon.com')url.hostname='www.amazon.com';
   const asin=url&&Market.asinFromUrl(url.href);
   return asin?`https://www.amazon.com/dp/${asin}`:null;
 }
@@ -161,7 +171,7 @@ function retirePanel(){
   $('status').focus();
 }
 chrome.storage.onChanged?.addListener((changes,area)=>{
-  if(area!=='local'||!changes.resetGeneration)return;
+  if(area!=='local'||!storageInitialized||!changes.resetGeneration||changes.resetGeneration.newValue===storageGeneration)return;
   storageInvalidated=true;
   if(ready)retirePanel();
 });
@@ -171,7 +181,7 @@ $('resetLocalData').onclick=async()=>{
   collection?.abort();
   $('resetLocalData').disabled=true;
   try{
-    await navigator.locks.request('second-hand-scout-storage',async()=>{
+    await navigator.locks.request(storageLock,async()=>{
       const saved=await chrome.storage.local.get(null);
       await chrome.storage.local.set({resetGeneration:crypto.randomUUID()});
       await chrome.storage.local.remove(Object.keys(saved).filter(name=>name!=='resetGeneration'));

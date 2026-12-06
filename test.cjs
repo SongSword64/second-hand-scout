@@ -4,11 +4,15 @@ const loc=new URL('https://www.amazon.com/Chefman-Air-Fryer-Technology-Touchscre
 for (const navigatedUrl of [
   'https://example.com/dp/B0CNY1YVDD',
   'http://www.amazon.com/dp/B0CNY1YVDD',
+  'blob:https://www.amazon.com/dp/B0CNY1YVDD',
+  'https://user:password@www.amazon.com/dp/B0CNY1YVDD',
+  'https://amazon.com/dp/B0CNY1YVDD',
   'https://www.amazon.com/s?k=air+fryer',
   'https://www.amazon.com/dp/B0GZ3FK1SW',
 ]) {
   const unreadable = new Proxy({}, {get() { assert.fail('Read a document that did not match the expected product'); }});
   assert.equal(extract(unreadable,new URL(navigatedUrl),'B0CNY1YVDD'),null);
+  assert.equal(m.asinFromUrl(navigatedUrl),navigatedUrl.endsWith('/B0GZ3FK1SW')?'B0GZ3FK1SW':'');
 }
 function fake(values,title='Subtotal'){return {title,querySelector:s=>values[s]===undefined?null:{getAttribute:()=>null,textContent:values[s]},querySelectorAll:()=>[]};}
 assert.equal(extract(fake({'h1':'Subtotal','#productTitle':'Chefman Air Fryer 6 QT'}),loc).title,'Chefman Air Fryer 6 QT');

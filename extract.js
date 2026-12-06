@@ -4,7 +4,11 @@ function extract(doc=document, loc=location, expectedAsin){
  loc ??= location;
  const match=loc.pathname.match(/\/(?:dp|gp\/product)\/([A-Z0-9]{10})(?:\/|$)/i);
  // Recheck the actual document before reading it if the tab navigated after URL validation.
- if(expectedAsin&&(loc.origin!=='https://www.amazon.com'||match?.[1].toUpperCase()!==expectedAsin))return null;
+ if(expectedAsin){
+  const url=new URL(loc.href);
+  if(url.protocol!=='https:'||url.origin!=='https://www.amazon.com'||url.username||url.password
+    ||match?.[1].toUpperCase()!==expectedAsin)return null;
+ }
  const text=s=>{const el=doc.querySelector(s);return (el?.getAttribute('content')||el?.textContent||'').trim().replace(/\s+/g,' ')};
  const valid=s=>typeof s==='string'&&s.trim()&&!/^(subtotal|cart|shopping cart|checkout|amazon\.com|sign in|search results)(\s*[:(].*|\s*\$.*)?$/i.test(s.trim());
  const first=arr=>arr.find(valid)||'';

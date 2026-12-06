@@ -23,7 +23,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
             worker.evaluate("""() => chrome.storage.local.set({records: [
                 {id:'valid', source:'Valid saved product', title:'Fixture', price:9, total:9,
-                 url:'https://www.amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
+                 url:'https://amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
                 {id:'invalid', source:'Invalid saved destination', title:'Fixture', price:9, total:9,
                  url:'https://www.amazon.com.example.com/dp/B0CNY1YVDD'},
             ]})""")
@@ -78,15 +78,45 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             clear = page.get_by_role("button", name="Clear all local data")
             clear.click()
             assert worker.evaluate("async () => (await chrome.storage.local.get('legacyData')).legacyData") == "fixture"
+            page.evaluate("""() => {
+                const remove = chrome.storage.local.remove.bind(chrome.storage.local);
+                chrome.storage.local.remove = async keys => {
+                    await new Promise(resolve => { window.finishReset = resolve; });
+                    return remove(keys);
+                };
+            }""")
             page.once("dialog", lambda dialog: dialog.accept())
             clear.click()
+            page.wait_for_function("typeof window.finishReset === 'function'")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return Boolean(saved.resetGeneration) && saved.legacyData === 'fixture';
+            }""")
+            opening_panel = browser.new_page()
+            opening_panel.goto(page.url)
+            opening_panel.wait_for_function("""async () => (await navigator.locks.query()).pending
+                .some(lock => lock.name === 'second-hand-scout-storage')""")
+            expect(opening_panel.locator("#status")).to_contain_text("Reading current page")
+            page.evaluate("window.finishReset()")
             expect(page.locator("#status")).to_contain_text("Local data cleared")
             expect(other_panel.locator("#status")).to_contain_text("Local data cleared")
+            assert page.locator("main > [hidden]").evaluate_all(
+                "elements => elements.length > 0 && elements.every(element => getComputedStyle(element).display === 'none')"
+            )
+            page.keyboard.press("Tab")
+            assert page.evaluate("!document.activeElement.closest('main > [hidden]')")
             await_stale_write = "() => writeLocal({records:[{title:'Stale panel write'}]})"
             other_panel.evaluate(await_stale_write)
-            assert worker.evaluate("async () => Object.keys(await chrome.storage.local.get(null))") == ["resetGeneration"]
+            expect(opening_panel.locator("#query")).to_have_value("")
+            expect(opening_panel.locator("#records .record")).to_have_count(0)
+            expect(opening_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
+            opening_panel.locator("#query").fill("Fresh draft")
+            opening_panel.wait_for_function("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return saved.drafts?.manual?.query === 'Fresh draft' && !('legacyData' in saved) && !('records' in saved);
+            }""")
             other_panel.reload()
-            expect(other_panel.locator("#query")).to_have_value("")
+            expect(other_panel.locator("#query")).to_have_value("Fresh draft")
             expect(other_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
             assert not errors, errors
         finally:
