@@ -6,36 +6,48 @@ from factory_github import ci, reviews, thread_states
 
 class GitHubEvidenceTests(unittest.TestCase):
     def test_nested_review_thread_pagination(self):
-        def thread(ids, cursor=None, count=4):
-            return {"id": "thread-node", "isResolved": True, "isOutdated": False,
+        def thread(ids, cursor=None, count=4, **fields):
+            return {**{"id": "thread-node", "isResolved": True, "isOutdated": False, **fields},
                     "comments": {"totalCount": count,
                                  "pageInfo": {"hasNextPage": cursor is not None, "endCursor": cursor},
                                  "nodes": [{"databaseId": number} for number in ids]}}
 
-        def outer(item):
-            connection = {"nodes": [item], "totalCount": 1, "pageInfo": {"hasNextPage": False}}
-            return [{"data": {"repository": {"pullRequest": {"reviewThreads": connection}}}}]
+        def outer(item, *, more=False, count=2):
+            connection = {"nodes": [item], "totalCount": count, "pageInfo": {"hasNextPage": more}}
+            return {"data": {"repository": {"pullRequest": {"reviewThreads": connection}}}}
 
-        first = outer(thread([1, 2], "cursor-1"))
+        first = outer(thread([1, 2], "cursor-1"), more=True)
+        last = outer(thread([5], count=1, id="second-thread", isResolved=False, isOutdated=True))
         second = {"data": {"node": thread([2, 3], "cursor-2")}}
         final = {"data": {"node": thread([4])}}
-        with patch("factory_github.gh", side_effect=[first, second, final]) as api:
-            self.assertEqual(thread_states("owner/repo", 2), {
-                number: {"resolved": True, "outdated": False} for number in range(1, 5)
-            })
+        with patch("factory_github.gh", side_effect=[[first, last], second, final]) as api:
+            expected = {number: {"resolved": True, "outdated": False} for number in range(1, 5)}
+            expected[5] = {"resolved": False, "outdated": True}
+            self.assertEqual(thread_states("owner/repo", 2), expected)
+            self.assertIn("--paginate", api.call_args_list[0].args)
             self.assertIn("id=thread-node", api.call_args_list[1].args)
             self.assertIn("commentCursor=cursor-1", api.call_args_list[1].args)
             self.assertIn("commentCursor=cursor-2", api.call_args_list[2].args)
+
+        for pages in ([first], [first, outer(thread([5], count=1))],
+                      [first, outer(thread([5], count=1, id="second-thread"), count=3)]):
+            with self.subTest(pages=pages), patch("factory_github.gh", return_value=pages) as api:
+                with self.assertRaisesRegex(ValueError, "thread pagination"):
+                    thread_states("owner/repo", 2)
+                api.assert_called_once()
 
         failures = [
             ({"data": {"node": thread([2])}}, ValueError),
             ({"data": {"node": thread([3], "cursor-1")}}, ValueError),
             ({"data": {"node": thread([3, 4], count=5)}}, ValueError),
             ({"data": {"node": None}, "errors": [{"message": "missing page"}]}, ValueError),
+            ({"data": {"node": thread([3, 4], id="different-thread")}}, ValueError),
+            ({"data": {"node": thread([3, 4], isResolved=False)}}, ValueError),
+            ({"data": {"node": thread([3, 4], isOutdated=True)}}, ValueError),
             (RuntimeError("API unavailable"), RuntimeError),
         ]
         for page, error in failures:
-            with self.subTest(page=page), patch("factory_github.gh", side_effect=[first, page]):
+            with self.subTest(page=page), patch("factory_github.gh", side_effect=[[first, last], page]):
                 with self.assertRaises(error):
                     thread_states("owner/repo", 2)
 
