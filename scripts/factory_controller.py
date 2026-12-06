@@ -6,20 +6,67 @@ import os
 import tempfile
 import time
 from pathlib import Path
-from factory_mission import transition
+from factory_mission import overlaps, transition
 from factory_proposals import rank, intervention
 from factory_reconcile import gh
+from factory_github import ci, pages, reviews
+from factory_review import acceptance, disposition, pending
 
 def observe(repo, branch, tasks):
     started=time.time()
     revision=gh("api",f"repos/{repo}/commits/{branch}")["sha"]
-    issues={}
+    issues = {}
     for task in tasks:
-        n=task.get("issue")
-        if n is not None and str(n) not in issues:
-            if not str(n).isdigit(): raise ValueError("numeric issue required")
-            issues[str(n)]=gh("api",f"repos/{repo}/issues/{n}")["state"]
-    return {"revision":revision,"issues":issues,"observed_at":started}
+        number = task.get("issue")
+        if number is not None and str(number) not in issues:
+            if not str(number).isdigit():
+                raise ValueError("numeric issue required")
+            issue = gh("api", f"repos/{repo}/issues/{number}")
+            issues[str(number)] = issue["state"]
+    pulls = pages(f"repos/{repo}/pulls?state=all")
+    active = {}
+    integrated = {}
+    linked = {task.get("pr") for task in tasks}
+    for pr in pulls:
+        number = pr["number"]
+        if pr["state"] == "open":
+            files = pages(f"repos/{repo}/pulls/{number}/files")
+            if len(files) >= 3000:
+                raise ValueError(f"PR #{number} reaches GitHub's file limit")
+            active[str(number)] = [
+                path for file in files for path in
+                (file["filename"], file.get("previous_filename")) if path
+            ]
+        if number in linked and pr.get("merged_at") and pr.get("merge_commit_sha"):
+            comparison = gh("api", f"repos/{repo}/compare/{pr['merge_commit_sha']}...{revision}")
+            integrated[str(number)] = comparison["status"] in ("identical", "ahead")
+    return {"repo": repo, "branch": branch, "revision": revision, "issues": issues,
+            "active_prs": active, "integrated_prs": integrated,
+            "reviews": reviews(repo, [pr["number"] for pr in pulls]),
+            "ci": ci(repo, branch, revision), "observed_at": started}
+
+
+def reconcile(m, observation, now):
+    if (not observation or not observation.get("revision")
+            or not 0 <= now - observation["observed_at"] <= 60):
+        raise ValueError("fresh observation required")
+    if m.get("repo") and (observation.get("repo") != m["repo"]
+                          or observation.get("branch") != m.get("branch", "main")):
+        raise ValueError("observation does not match the mission repository and branch")
+    revision = observation["revision"]
+    findings = pending(observation.get("reviews", []), m.get("dispositions", []), revision)
+    m["observation"] = observation
+    m["reconciliation"] = {
+        "pending_reviews": [finding["id"] for finding in findings],
+        "backlog": {issue: acceptance(criteria)
+                    for issue, criteria in m.get("acceptance_criteria", {}).items()},
+    }
+
+
+def require_controller(m, command):
+    if command.get("actor") != m["controller"] or not command.get("reason"):
+        raise ValueError("named controller and reason required")
+
 
 def step(m, command, now, observation=None):
     m=copy.deepcopy(m)
@@ -27,13 +74,16 @@ def step(m, command, now, observation=None):
     observation=copy.deepcopy(observation)
     action=command["action"]
     if action=="plan":
-        if not observation or not observation.get("revision") or not 0<=now-observation["observed_at"]<=60:
-            raise ValueError("fresh observation required")
-        view=copy.deepcopy(m)
-        for t in view["tasks"]:
-            if t["state"]=="ready" and observation["issues"].get(str(t.get("issue")))!="open":
-                t["state"]="reconciliation-required"
-        m["observation"]=observation
+        reconcile(m, observation, now)
+        view = copy.deepcopy(m)
+        for task in view["tasks"]:
+            if task["state"] != "ready":
+                continue
+            active_paths = [path for number, paths in observation.get("active_prs", {}).items()
+                            if number != str(task.get("pr")) for path in paths]
+            if (observation["issues"].get(str(task.get("issue"))) != "open"
+                    or any(overlaps(scope, path) for scope in task["scope"] for path in active_paths)):
+                task["state"] = "reconciliation-required"
         m["plan"]=rank(view,m.get("proposals",[]),now)
     elif action=="propose":
         proposals=m.get("proposals",[])+[command["proposal"]]
@@ -50,6 +100,42 @@ def step(m, command, now, observation=None):
         t.update(state="ready",approval_required=True)
         m["tasks"].append(t)
         m["proposals"].remove(p)
+    elif action == "approve":
+        require_controller(m, command)
+        task = next(task for task in m["tasks"] if task["id"] == command["task"])
+        if task["state"] != "ready" or task.get("approval_required") is not True:
+            raise ValueError("task must be ready and awaiting approval")
+        task["approval_required"] = False
+        task["approval"] = {"actor": command["actor"], "reason": command["reason"], "at": now}
+    elif action == "dispose":
+        require_controller(m, command)
+        reconcile(m, observation, now)
+        finding = next((review for review in observation["reviews"]
+                        if review["id"] == command["finding"]), None)
+        if finding is None:
+            raise ValueError("review finding was not observed")
+        record = disposition(finding, observation["revision"], command["decision"],
+                             command["reason"], command["reference"])
+        records = m.setdefault("dispositions", [])
+        if pending([finding], records, observation["revision"]):
+            records.append(record)
+        reconcile(m, observation, now)
+    elif action == "backlog":
+        require_controller(m, command)
+        reconcile(m, observation, now)
+        issue = str(command["issue"])
+        if issue not in observation["issues"]:
+            raise ValueError("issue was not observed")
+        criteria = command["criteria"]
+        acceptance(criteria)
+        for criterion in criteria:
+            if criterion["status"] == "verified" and (
+                criterion["revision"] != observation["revision"]
+                or criterion["reviewer"] != command["actor"]
+            ):
+                raise ValueError("verification must name the reviewer and observed revision")
+        m.setdefault("acceptance_criteria", {})[issue] = criteria
+        reconcile(m, observation, now)
     elif action=="record":
         for key in ("resources","interventions","lessons"):
             m.setdefault(key,[]).extend(command.get(key,[]))
@@ -63,6 +149,17 @@ def step(m, command, now, observation=None):
             raise ValueError("confirm prior worker stopped")
         if action=="accept":
             t=next(t for t in m["tasks"] if t["id"]==command["task"])
+            if m.get("repo"):
+                require_controller(m, command)
+                reconcile(m, observation, now)
+                if (observation["revision"] != t.get("candidate_revision")
+                        or not observation["integrated_prs"].get(str(t.get("pr")))):
+                    raise ValueError("candidate and integrated PR must match the observed revision")
+                unreviewed = set(m["reconciliation"]["pending_reviews"])
+                if any(r["pr"] == t["pr"] and r["id"] in unreviewed for r in observation["reviews"]):
+                    raise ValueError("outstanding review dispositions")
+                reported = [e for e in t["evidence"] if e["level"] == "live" or e["result"] == "fail"]
+                t["evidence"] = reported + observation["ci"]
             if any(e["result"]=="fail" and e["revision"]==t.get("candidate_revision") for e in t["evidence"]):
                 raise ValueError("unresolved failed evidence")
         transition(m,action,command["task"],command["actor"],now,command.get("evidence"))
@@ -79,7 +176,7 @@ def apply(path, command, observer=observe):
     try:
         m=json.loads(path.read_text(encoding="utf-8"))
         if m.get("version",0)!=command["version"]: raise ValueError("version conflict")
-        observation=observer(m["repo"],m.get("branch","main"),m["tasks"]) if command["action"] in ("plan","claim") else None
+        observation=observer(m["repo"],m.get("branch","main"),m["tasks"]) if command["action"] in ("plan","claim","dispose","backlog","accept") else None
         m=step(m,command,time.time(),observation)
         m["version"]=command["version"]+1
         with tempfile.NamedTemporaryFile(mode="w",encoding="utf-8",dir=path.parent,delete=False) as f:

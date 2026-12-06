@@ -14,3 +14,5 @@ Status vocabulary: observed, candidate, verified, promoted, superseded. Historic
 | F008 | Release ZIPs must include referenced assets and licensing notices. Windows separators initially failed manifest asset validation. | Allowlist runtime files, use forward slashes for ZIP member names, check referenced assets, verify the checksum and install in a clean profile. | [PR #10](https://github.com/SongSword64/second-hand-scout/pull/10) fixed Windows path handling. [PR #11](https://github.com/SongSword64/second-hand-scout/pull/11) passed hosted packaging and clean installation with the SVG included. Controls verified in SecondHandScout. |
 
 Promotion requires reproducible evidence, a generic regression or explicit verification method, a second-project/canary check where appropriate and human review. Do not relabel candidates as verified solely on a retrospective claim.
+
+| F009 | Post-merge review identified uncovered controller invariants. | Preserve observation start time, snapshot inputs, verify review pagination and require affirmative stop attestation in regression coverage. | PR #43 post-merge review and local synthetic regression suite. Candidate. |

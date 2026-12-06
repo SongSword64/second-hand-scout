@@ -1,5 +1,6 @@
 import unittest
-from factory_review import pending,disposition,acceptance
+from factory_review import pending,disposition,acceptance,discover
+from unittest.mock import patch
 from factory_resources import summarize
 from factory_proposals import intervention
 class ReviewTests(unittest.TestCase):
@@ -9,6 +10,15 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(pending([c],[d],"sha"),[])
         self.assertEqual(len(pending([dict(c,updated_at="b")],[d],"sha")),1)
         self.assertEqual(len(pending([c],[d],"new")),1)
+    def test_discover_pagination_and_failure(self):
+        with patch("factory_review.gh", return_value=[[{"id": 1}], [{"id": 2}]]) as api:
+            self.assertEqual(discover("owner/repo"), [{"id": 1}, {"id": 2}])
+            api.assert_called_once_with("api", "--paginate", "--slurp",
+                                        "repos/owner/repo/pulls/comments?per_page=100")
+            api.side_effect = RuntimeError("unavailable")
+            with self.assertRaisesRegex(RuntimeError, "unavailable"):
+                discover("owner/repo")
+
     def test_acceptance(self):
         with self.assertRaises(ValueError): acceptance([{"status":"verified"}])
         self.assertFalse(acceptance([{"status":"blocked"}])["close_candidate"])
