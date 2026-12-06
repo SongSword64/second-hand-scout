@@ -11,7 +11,7 @@ Run `python scripts/factory_controller.py LEDGER COMMAND` from a trusted local a
 
 ## Verification record for #49
 
-The authenticated read-only canary observed main at `cbc4cb2530b68288ef971bc9670cdba699ffc6798472c8510c9a2f9c3cb4bf53`, three open Factory issues, PR #43 in the integration ancestry, 32 inline comments (including thread state), and 33 submitted review summaries. It retrieved the required successful jobs for [push run 47606907356](https://github.com/SongSword64/second-hand-scout/actions/runs/47606907356) in a 38.6-second observation. This establishes GitHub read integration. The referenced workflow provides local, mocked, isolated and packaged checks for that revision.
+The authenticated read-only canary observed main at `cbc4cb2530b68288ef971bc9670cdba699ffc6798472c8510c9a2f9c3cb4bf53`, three open Factory issues, PR #43 in the integration ancestry, 32 inline comments (including thread state), and 33 submitted review summaries. It retrieved the required successful jobs for [push run 47606907356](https://github.com/SongSword64/second-hand-scout/actions/runs/47606907356) in a 13.5-second observation. This establishes GitHub read integration. The referenced workflow provides local, mocked, isolated and packaged checks for that revision.
 
 Synthetic regressions cover stale observations, input snapshots, numeric issue admission, worker stop attestations, paginated comments, repeated dispositions, pending reviews and forged hosted evidence. The product Node suite also passed locally. Token usage and cost were unmeasured. Independent review of this increment and exact integrated-revision CI remain gates before closing #49.
 
