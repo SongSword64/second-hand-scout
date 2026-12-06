@@ -1,5 +1,6 @@
 """Shadow-only task discovery. Proposals cannot grant execution authority."""
 import copy
+import math
 from factory_mission import eligible
 
 RISK={"critical":0,"high":1,"medium":2,"low":3}
@@ -17,7 +18,7 @@ def rank(mission, proposals, now):
             raise ValueError("invalid scope")
         known.add(p["id"])
         # Discovery is advisory; only the owner/controller can admit a task.
-        pending.append({"id":p["id"],"risk":p["risk"],"issue":p["issue"],"status":"pending-admission","rationale":p["rationale"]})
+        pending.append({"id":p["id"],"risk":p["risk"],"issue":p["issue"],"status":"pending-admission","rationale":p["rationale"],"scope":list(scope),"acceptance":p["acceptance"]})
     ready=sorted(eligible(m,now),key=lambda t:RISK.get(t.get("risk"),2))
     return {"eligible":[t["id"] for t in ready],"proposals":sorted(pending,key=lambda p:RISK[p["risk"]]),"dispatch_enabled":False}
 
@@ -34,7 +35,7 @@ def intervention(records):
     for r in records:
         item=result[r["category"]]
         seconds=r.get("seconds")
-        if seconds is not None and (not isinstance(seconds,(int,float)) or isinstance(seconds,bool) or seconds<0):
+        if seconds is not None and (not isinstance(seconds,(int,float)) or isinstance(seconds,bool) or not math.isfinite(seconds) or seconds<0):
             raise ValueError("invalid duration")
         item["count"]+=1
         if seconds is None: item["unknown_duration"]+=1

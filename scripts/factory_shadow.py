@@ -9,7 +9,7 @@ def propose(mission, now):
     if not tasks:
         return {"action":"stop","reason":"no eligible task or budget exhausted"}
     task=tasks[0]
-    return {"action":"propose","task":task["id"],"scope":task["scope"],
+    return {"action":"propose","task":task["id"],"scope":list(task["scope"]),
             "mission_version":mission.get("version",0),"dispatch_enabled":False}
 
 def compare(proposal, actual_task, reason):
