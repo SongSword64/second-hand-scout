@@ -1,0 +1,62 @@
+{
+  "version": 0,
+  "remaining_attempts": 1,
+  "lease_seconds": 300,
+  "tasks": [
+    {
+      "id": "23",
+      "state": "ready",
+      "scope": [
+        "popup.js",
+        "style.css",
+        "test_chrome.py"
+      ],
+      "required_levels": [
+        "packaged"
+      ]
+    },
+    {
+      "id": "9",
+      "state": "ready",
+      "scope": [
+        "popup.js",
+        "test_chrome.py"
+      ],
+      "depends": [
+        "23"
+      ]
+    },
+    {
+      "id": "3",
+      "state": "ready",
+      "scope": [
+        "LICENSE"
+      ],
+      "approval_required": true
+    },
+    {
+      "id": "13-16",
+      "state": "ready",
+      "scope": [
+        "marketplace-authorization"
+      ],
+      "approval_required": true
+    },
+    {
+      "id": "1-live",
+      "state": "ready",
+      "scope": [
+        "marketplace-live"
+      ],
+      "approval_required": true
+    },
+    {
+      "id": "4",
+      "state": "ready",
+      "scope": [
+        "store"
+      ],
+      "approval_required": true
+    }
+  ]
+}
