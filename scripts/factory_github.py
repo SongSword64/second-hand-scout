@@ -13,37 +13,77 @@ def pages(endpoint):
                                f"{endpoint}{separator}per_page=100") for item in page]
 
 
-def thread_states(repo, number):
+def thread_states(repo, number, *, page_size=100):
     owner, name = repo.split("/")
+    fields = """
+      id isResolved isOutdated
+      comments(first:$pageSize,after:$commentCursor) {
+        totalCount
+        pageInfo { hasNextPage endCursor }
+        nodes { databaseId }
+      }
+    """
     query = """
-    query($owner:String!, $name:String!, $number:Int!, $endCursor:String) {
+    query($owner:String!, $name:String!, $number:Int!, $pageSize:Int!, $endCursor:String,
+          $commentCursor:String) {
       repository(owner:$owner,name:$name) {
         pullRequest(number:$number) {
           reviewThreads(first:100,after:$endCursor) {
             pageInfo { hasNextPage endCursor }
-            nodes {
-              isResolved isOutdated
-              comments(first:100) {
-                pageInfo { hasNextPage }
-                nodes { databaseId }
-              }
-            }
+            totalCount
+            nodes { FIELDS }
           }
         }
       }
-    }"""
-    result = {}
+    }""".replace("FIELDS", fields)
+    next_comments = """
+    query($id:ID!, $pageSize:Int!, $commentCursor:String!) {
+      node(id:$id) { ... on PullRequestReviewThread { FIELDS } }
+    }""".replace("FIELDS", fields)
     responses = gh("api", "graphql", "--paginate", "--slurp", "-f", f"query={query}",
-                   "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}")
-    for response in responses:
-        for thread in response["data"]["repository"]["pullRequest"]["reviewThreads"]["nodes"]:
-            comments = thread["comments"]
-            if comments["pageInfo"]["hasNextPage"]:
-                raise ValueError(f"Review thread on PR #{number} exceeds supported comment count")
-            for comment in comments["nodes"]:
-                result[comment["databaseId"]] = {
-                    "resolved": thread["isResolved"], "outdated": thread["isOutdated"]
-                }
+                   "-f", f"owner={owner}", "-f", f"name={name}", "-F", f"number={number}",
+                   "-F", f"pageSize={page_size}")
+    if not responses or any(response.get("errors") for response in responses):
+        raise ValueError(f"Incomplete review thread response on PR #{number}")
+    connections = [response["data"]["repository"]["pullRequest"]["reviewThreads"]
+                   for response in responses]
+    threads = [thread for connection in connections for thread in connection["nodes"]]
+    thread_ids = {thread["id"] for thread in threads}
+    if (connections[-1]["pageInfo"]["hasNextPage"] or len(threads) != len(thread_ids)
+            or any(connection["totalCount"] != len(threads) for connection in connections)):
+        raise ValueError(f"Incomplete or inconsistent review thread pagination on PR #{number}")
+
+    result = {}
+    for thread in threads:
+        thread_id = thread["id"]
+        state = {"resolved": thread["isResolved"], "outdated": thread["isOutdated"]}
+        comments = thread["comments"]
+        expected = comments["totalCount"]
+        cursors = set()
+        ids = set()
+        while True:
+            ids.update(comment["databaseId"] for comment in comments["nodes"])
+            if comments["totalCount"] != expected or None in ids:
+                raise ValueError(f"Inconsistent comment data in review thread {thread_id}")
+            page = comments["pageInfo"]
+            if not page["hasNextPage"]:
+                break
+            cursor = page["endCursor"]
+            if not cursor or cursor in cursors or not comments["nodes"]:
+                raise ValueError(f"Missing or repeated comment cursor in review thread {thread_id}")
+            cursors.add(cursor)
+            response = gh("api", "graphql", "-f", f"query={next_comments}",
+                          "-f", f"id={thread_id}", "-F", f"pageSize={page_size}",
+                          "-f", f"commentCursor={cursor}")
+            next_thread = response.get("data", {}).get("node")
+            if (response.get("errors") or not next_thread or next_thread["id"] != thread_id
+                    or next_thread["isResolved"] != state["resolved"]
+                    or next_thread["isOutdated"] != state["outdated"]):
+                raise ValueError(f"Missing or changed review thread {thread_id}")
+            comments = next_thread["comments"]
+        if len(ids) != expected or result.keys() & ids:
+            raise ValueError(f"Incomplete or conflicting comment IDs in review thread {thread_id}")
+        result.update(dict.fromkeys(ids, state))
     return result
 
 

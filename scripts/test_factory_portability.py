@@ -18,7 +18,7 @@ class PortabilityTests(unittest.TestCase):
                     name = prefix + component + ".py"
                     shutil.copyfile(source / name, clean / name)
             result = subprocess.run(
-                [sys.executable, "-I", "-m", "unittest", "discover", "-s", str(clean)],
+                [sys.executable, "-I", "-S", "-m", "unittest", "discover", "-s", str(clean)],
                 cwd=clean, capture_output=True, encoding="utf-8", timeout=30, check=False,
             )
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
