@@ -51,6 +51,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             expect(page.locator("#collectStatus")).to_contain_text("unavailable in this build")
             expect(page.locator("#collect")).to_be_disabled()
             expect(page.locator("#collectCurrent")).to_be_disabled()
+            assert page.locator("#imageMatch").locator("..").evaluate("(label) => label.hidden")
             expect(page.locator("#all")).to_be_disabled()
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             page.locator("#query").fill("Fixture headphones")
