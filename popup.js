@@ -60,6 +60,7 @@ const releaseMarkets = [];
 // Add exact HTTPS origins only after the image provider authorizes this use.
 const imageOrigins = {};
 const maxImageBytes = 1024 * 1024;
+const maxListingBytes = 12_000_000;
 function safeHttpsUrl(value){
   if(typeof value!=='string')return null;
   try{
@@ -140,10 +141,31 @@ async function fetchListings(search,signal){
   if(response.type==='opaqueredirect'||response.redirected||(response.status>=300&&response.status<400)
     ||(response.url&&response.url!==loc.href))throw Error('Site redirected the search. Open its search link to continue.');
   if(!response.ok)throw Error(response.status===429?'Rate limited':response.status===401?'Login required':response.status===403?'Access refused':'HTTP '+response.status);
- const html=await response.text();if(html.length>12_000_000)throw Error('Response too large');
+ const html=await (await readBoundedBody(response.body,maxListingBytes)).text();
+ signal.throwIfAborted();
  // Template content is inert; remote scripts are never executed or inserted into the extension UI.
  const template=document.createElement('template');template.innerHTML=html;const doc=template.content;
  const items=combineListings(collectVisible(doc,loc,true).items,collectStructured(doc,loc));const visibleText=Array.from(doc.querySelectorAll("h1,h2,h3,[role=alert],.noresults,.srp-save-null-search")).map(x=>x.textContent).join(" ");const empty=!items.length&&/\b(?:no results|no matches|no listings|0 results|couldn.t find any|nothing found)\b/i.test(visibleText);return {items,empty};
+}
+async function readBoundedBody(body,limit,type){
+  if(!body)return new Blob([]);
+  const reader=body.getReader();
+  const chunks=[];
+  let size=0;
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return new Blob(chunks,{type});
+      size+=value.byteLength;
+      if(size>limit){
+        await reader.cancel();
+        throw Error('Response too large');
+      }
+      chunks.push(value);
+    }
+  }finally{
+    reader.releaseLock();
+  }
 }
 async function imageHash(value,source,signal){
   const url=safeHttpsUrl(value);
@@ -163,25 +185,9 @@ async function imageHash(value,source,signal){
       return null;
     }
 
-    const reader=response.body.getReader();
-    const chunks=[];
-    let size=0;
-    try{
-      for(;;){
-        const {done,value:chunk}=await reader.read();
-        if(done)break;
-        size+=chunk.byteLength;
-        if(size>maxImageBytes){
-          await reader.cancel();
-          return null;
-        }
-        chunks.push(chunk);
-      }
-    }finally{
-      reader.releaseLock();
-    }
+    const image=await readBoundedBody(response.body,maxImageBytes,type);
     signal.throwIfAborted();
-    bitmap=await createImageBitmap(new Blob(chunks,{type}),{resizeWidth:9,resizeHeight:8});
+    bitmap=await createImageBitmap(image,{resizeWidth:9,resizeHeight:8});
     signal.throwIfAborted();
     const canvas=document.createElement('canvas');
     canvas.width=9;
