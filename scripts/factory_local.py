@@ -108,7 +108,7 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
 
     worker = "local-process-" + uuid.uuid4().hex
     branch = "factory/worker-" + worker.removeprefix("local-process-")
-    path = worktrees / worker
+    path = worktrees / worker / root.name
 
     def change(action, **fields):
         nonlocal ledger
@@ -118,7 +118,7 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     start = time.monotonic()
     status, code = "escalated", None
     try:
-        worktrees.mkdir(parents=True, exist_ok=True)
+        path.parent.mkdir(parents=True, exist_ok=False)
         revision = ledger["observation"]["revision"]
         git(root, "worktree", "add", "-b", branch, str(path), revision)
         deadline = start + limit
