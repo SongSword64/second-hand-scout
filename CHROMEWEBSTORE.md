@@ -22,6 +22,8 @@ The marketplace authorization list is empty in this build. Selected marketplaces
 
 The current manifest declares no marketplace host permissions. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
 
+Where retrieval is enabled, an automatic comparison checks for existing access and skips the request if access is missing. A manual comparison may request access. If access is declined, the user can still open the site's normal search link.
+
 ## Data flow and draft disclosures
 The extension reads Amazon product information when it has page access and keeps drafts, comparisons, preferences, cached results and feedback in Chrome's local storage. When a shopper opens a manual search link, the marketplace receives the query and any location filters included in that URL as part of ordinary browser navigation. The marketplace may use its own cookies on that page.
 
