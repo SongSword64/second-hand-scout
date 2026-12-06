@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Gate marketplace links and collection on packaged authorization and user selection. Stop in-flight comparisons when the selection changes.
 - Pin CI actions, verify checkout against the event commit, and smoke-test the runtime ZIP in isolated Chromium.
 - Establish CI, runtime-only packaging, contribution and agent guidance, and store readiness checklist.
 

@@ -26,6 +26,11 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html")
             expect(page.locator("#status")).to_contain_text("Enter a product manually")
+            expect(page.locator("#collectStatus")).to_contain_text("unavailable in this build")
+            expect(page.locator("#collect")).to_be_disabled()
+            expect(page.locator("#collectCurrent")).to_be_disabled()
+            expect(page.locator("#all")).to_be_disabled()
+            assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             page.locator("#query").fill("Fixture headphones")
             page.wait_for_function(
                 "async () => (await chrome.storage.local.get('drafts')).drafts?.manual?.query === 'Fixture headphones'"

@@ -1,8 +1,48 @@
+"""Mocked extension APIs and network responses in Chromium."""
 from playwright.sync_api import sync_playwright
 from pathlib import Path
 import os
 os.chdir(Path(__file__).resolve().parent)
 with sync_playwright() as p:
  b=p.chromium.launch(executable_path=os.environ.get('CHROMIUM_PATH') or ('/usr/bin/chromium' if Path('/usr/bin/chromium').exists() else None),headless=True,args=['--no-sandbox']); page=b.new_page(); errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
- page.evaluate('''()=>{window.__requests=[];window.__tabs=0;const product={asin:'B0CNY1YVDD',host:'www.amazon.com',title:'Sony headphones',brand:'Sony',kind:'headphones',model:'',price:'$100.00',variations:{},attributes:{},url:'https://www.amazon.com/dp/B0CNY1YVDD'};const store={zip:'84003',radius:'25',city:'saltlakecity'};const event={addListener(){}};window.chrome={storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}},tabs:{query:async()=>[{id:1,url:product.url}],create:async()=>{window.__tabs++;},onActivated:event,onUpdated:event},scripting:{executeScript:async()=>[{result:product}]},permissions:{request:async()=>true,contains:async()=>true}};window.fetch=async url=>{window.__requests.push(url);let html='';const u=new URL(url);if(u.hostname.includes('ksl'))html='<article><a href="/listing/123"><h2>Sony headphones</h2><span>$40</span><span class="listing-location">Lehi, UT</span></a></article>';else if(u.hostname.includes('facebook'))html='<script type="application/json">'+JSON.stringify({id:'1234',marketplace_listing_title:'Sony headphones',listing_price:{formatted_amount:'$50'},location:{reverse_geocode:{city:'Lehi',state:'UT'}}})+'</script>';else if(u.hostname.includes('craigslist'))html='<li class="cl-search-result"><a href="https://www.craigslist.org/123.html"><h2>Sony headphones</h2></a><span class="priceinfo">$125</span><span class="result-location">Orem, UT</span></li>';else if(u.searchParams.has('LH_Sold'))html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$45</span><span>Sold Dec 2</span></li>';else html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span><span class="s-item__shipping">+$10 shipping</span></li>';return {ok:true,url:u.hostname.includes('craigslist')?'https://www.craigslist.org/search/city/american-fork-ut':url,text:async()=>html};};}''')
- import re; html=Path('popup.html').read_text();html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+Path(m[1]).read_text().replace('</script','<\\/script')+'</script>',html);page.set_content(html);page.wait_for_function("document.getElementById('query').value==='Sony headphones'");page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('No search tabs opened')");assert page.locator('.candidate').count()==4,page.locator('#candidates').inner_text();assert page.locator('.saving-badge.positive').count()>=2;assert page.locator('.saving-badge.negative').count()==1;assert 'Delivered total: $50.00' in page.locator('#candidates').inner_text();assert 'median $45.00' in page.locator('#historyResult').inner_text();assert page.evaluate('window.__tabs')==0;assert page.evaluate('window.__requests.length')==5;page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('cached')");assert page.evaluate('window.__requests.length')==5;assert not errors,errors;print('Browser fixture: 4 source cards, positive/negative badges, shipping, sold median, zero tab creation, cache reuse; passed');b.close()
+ page.evaluate('''()=>{window.__requests=[];window.__tabs=0;const product={asin:'B0CNY1YVDD',host:'www.amazon.com',title:'Sony headphones',brand:'Sony',kind:'headphones',model:'',price:'$100.00',variations:{},attributes:{},url:'https://www.amazon.com/dp/B0CNY1YVDD'};const store={zip:'84003',radius:'25',city:'saltlakecity'};const event={addListener(){}};window.chrome={storage:{local:{get:async()=>store,set:async v=>Object.assign(store,v)}},tabs:{query:async()=>[{id:1,url:product.url}],create:async()=>{window.__tabs++;},onActivated:event,onUpdated:event},scripting:{executeScript:async()=>[{result:product}]},permissions:{request:async()=>true,contains:async()=>true}};window.fetch=async (url,options)=>{if(options?.credentials!=='omit'||options?.referrerPolicy!=='no-referrer')throw new Error('Unexpected marketplace request privacy options');window.__requests.push(url);let html='';const u=new URL(url);if(u.hostname.includes('ksl'))html='<article><a href="/listing/123"><h2>Sony headphones</h2><span>$40</span><span class="listing-location">Lehi, UT</span></a></article>';else if(u.hostname.includes('facebook'))html='<script type="application/json">'+JSON.stringify({id:'1234',marketplace_listing_title:'Sony headphones',listing_price:{formatted_amount:'$50'},location:{reverse_geocode:{city:'Lehi',state:'UT'}}})+'</script>';else if(u.hostname.includes('craigslist'))html='<li class="cl-search-result"><a href="https://www.craigslist.org/123.html"><h2>Sony headphones</h2></a><span class="priceinfo">$125</span><span class="result-location">Orem, UT</span></li>';else if(u.searchParams.has('LH_Sold'))html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$45</span><span>Sold Dec 2</span></li>';else html='<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span><span class="s-item__shipping">+$10 shipping</span></li>';return {ok:true,url:u.hostname.includes('craigslist')?'https://www.craigslist.org/search/city/american-fork-ut':url,text:async()=>html};};}''')
+ import re; html=Path('popup.html').read_text();html=re.sub(r'<script src="([^"]+)"></script>',lambda m:'<script>'+Path(m[1]).read_text(encoding='utf-8').replace('const releaseMarkets = [];', "const releaseMarkets = ['KSL','Facebook','Craigslist','eBay'];").replace('</script','<\\/script')+'</script>',html);page.set_content(html);page.wait_for_function("document.getElementById('query').value==='Sony headphones'");page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('No search tabs opened')");assert page.locator('.candidate').count()==4,page.locator('#candidates').inner_text();assert page.locator('.saving-badge.positive').count()>=2;assert page.locator('.saving-badge.negative').count()==1;assert 'Delivered total: $50.00' in page.locator('#candidates').inner_text();assert 'median $45.00' in page.locator('#historyResult').inner_text();assert page.evaluate('window.__tabs')==0;assert page.evaluate('window.__requests.length')==5;page.click('#collect');page.wait_for_function("document.getElementById('collectStatus').textContent.includes('cached')");assert page.evaluate('window.__requests.length')==5;assert not errors,errors;print('Browser fixture: 4 source cards, positive/negative badges, shipping, sold median, zero tab creation, cache reuse; passed')
+ page.locator('details').filter(has=page.get_by_text('Comparison settings')).locator('summary').click()
+ page.locator('#marketplaces').get_by_label('eBay', exact=True).uncheck()
+ assert page.locator('#sites').get_by_text('eBay', exact=True).count()==0
+ assert page.locator('#historyResult').inner_text()==''
+ assert page.locator('#candidates').get_by_role('heading', name='eBay').count()==0
+ page.locator('#forceCollect').click()
+ page.wait_for_function("document.getElementById('collectStatus').textContent.includes('No search tabs opened')")
+ assert page.evaluate("window.__requests.slice(5).every(url=>!url.includes('ebay'))")
+ for name in ('KSL','Facebook','Craigslist'):
+     page.locator('#marketplaces').get_by_label(name, exact=True).uncheck()
+ assert page.locator('#collect').is_disabled()
+ assert page.locator('#collectCurrent').is_disabled()
+ assert page.locator('#all').is_disabled()
+ assert page.locator('#candidates').inner_text()==''
+ assert page.evaluate("window.__requests.length")==8
+ page.locator('#marketplaces').get_by_label('eBay', exact=True).check()
+ page.evaluate('''() => {
+     window.fetch = (url, options) => new Promise(resolve => {
+         window.__requests.push(url);
+         const release = () => resolve({
+             ok: true,
+             url,
+             text: async () => '<li class="s-item"><a href="/itm/123456"><h2>Sony headphones</h2></a><span class="s-item__price">$40</span></li>',
+         });
+         options.signal.addEventListener('abort', () => {
+             window.__aborted = (window.__aborted || 0) + 1;
+             release();
+         }, {once: true});
+     });
+ }''')
+ page.locator('#forceCollect').click()
+ page.wait_for_function('window.__requests.length === 10')
+ page.locator('#marketplaces').get_by_label('eBay', exact=True).uncheck()
+ page.wait_for_function('window.__aborted === 2 && !busy')
+ assert page.locator('#candidates').inner_text()==''
+ assert page.locator('#historyResult').inner_text()==''
+ assert page.evaluate('window.__requests.length')==10
+ assert not errors,errors
+ b.close()
