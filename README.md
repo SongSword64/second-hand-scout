@@ -35,7 +35,7 @@ Run `node test.cjs`: 118 regression assertions (94 prior + 24 new). `node --chec
 
 ## Data attribution
 
-`geo.js` uses a small subset of ZIP centroid coordinates from ReadyAPIs-com/curated-us-zips, https://github.com/ReadyAPIs-com/curated-us-zips (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Coordinates were extracted from https://raw.githubusercontent.com/ReadyAPIs-com/curated-us-zips/main/data/us-zips.csv; adapted into a small local lookup table, with city estimates averaged from the included centroids. No external geocoding requests. Not exact addresses, seller coordinates or a routing database.
+`geo.js` uses a small subset of ZIP centroid coordinates from ReadyAPIs-com/curated-us-zips, https://github.com/ReadyAPIs-com/curated-us-zips (CC BY 4.0, https://creativecommons.org/licenses/by/4.0/). Coordinates were extracted from https://raw.githubusercontent.com/ReadyAPIs-com/curated-us-zips/f9eb7daabdade9b2a9f3cbc80327a5c152fc82d3/data/us-zips.csv; adapted into a small local lookup table, with city estimates averaged from the included centroids. No external geocoding requests. Not exact addresses, seller coordinates or a routing database.
 
 ## Project status and licensing
 

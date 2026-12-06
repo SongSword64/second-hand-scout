@@ -1,1 +1,5 @@
 ZIP centroid subset adapted from Ready APIs curated-us-zips (https://github.com/ReadyAPIs-com/curated-us-zips), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/), sourced from U.S. Census Bureau, USPS and SimpleMaps (https://simplemaps.com/data/us-zips). Selected 31 Wasatch Front ZIPs and averaged included centroids for city estimates. No endorsement implied. Software license not yet selected; data license applies to the geographic data only.
+
+Verified source snapshot:
+https://github.com/ReadyAPIs-com/curated-us-zips/blob/f9eb7daabdade9b2a9f3cbc80327a5c152fc82d3/data/us-zips.csv
+Source CSV SHA-256: 718e6fea92caa8f2965f36f29da683597492dfcd1578989914b1483254985a93
