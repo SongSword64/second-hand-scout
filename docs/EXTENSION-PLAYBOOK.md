@@ -15,6 +15,30 @@ claude mcp add chrome-devtools --scope project -- npx chrome-devtools-mcp@latest
 ```
 For Codex or another MCP client consult https://github.com/ChromeDevTools/chrome-devtools-mcp . Configure command npx, args -y, chrome-devtools-mcp@latest, --categoryExtensions. Prefer a dedicated test profile. For explicitly approved signed-in testing add --autoConnect, enable remote debugging at chrome://inspect/#remote-debugging, approve Chrome's session prompt, then disable when done. Do not connect a personal profile by default.
 
+For reproducible isolated Codex testing, register the reviewed server version and start a fresh Codex session:
+
+```text
+codex mcp add chrome-devtools -- npx --yes chrome-devtools-mcp@1.15.0 --isolated --headless --categoryExtensions --no-usage-statistics --no-performance-crux
+codex mcp get chrome-devtools
+```
+
+On Windows, Codex can also launch `node` with the absolute entry point of a verified local installation, avoiding a package download at startup. On December 5, 2026, the locally cached 1.15.0 server opened `about:blank` in an isolated headless session. A standalone stdio client without MCP roots can install only from a permitted directory such as the OS temp directory. Keep workspace access scoped when testing unpacked extensions.
+
+Install the pinned fixture dependencies and run all local checks:
+
+```text
+python -m pip install playwright==1.58.0
+python -m playwright install chromium
+node test.cjs
+python test_browser.py
+python scripts/package.py
+python test_chrome.py
+```
+
+The mocked fixture replaces marketplace responses and Chrome APIs. The packaged smoke uses a temporary Chromium profile and real extension APIs, with no marketplace traffic. Record live marketplace results separately and only test collection after verifying authorization.
+
+For checkout incidents, save the failing run, event ref and expected object ID. Runs 47566838375 and 47568444578 failed before tests because checkout could not fetch the expected SHA-256 object by ID. A later local fetch of the PR merge ref and exact ID both resolved successfully. Fetch the event ref and fail before running code if the resolved commit differs from the event commit. A fresh successful hosted run is required to verify the fix.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
