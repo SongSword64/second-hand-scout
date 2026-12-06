@@ -144,5 +144,47 @@ with sync_playwright() as p:
  page.set_content(html)
  page.wait_for_function("document.getElementById('status').textContent.includes('Enter a product manually')")
  assert page.evaluate('window.__extractCalls')==0
+ for stage in ('initial', 'refresh'):
+     for change in ('tab', 'asin', 'returned-asin', 'returned-url'):
+         race = b.new_page()
+         race.on('pageerror',lambda e:errors.append(str(e)))
+         race.evaluate(mock_environment)
+         race.evaluate("""stage => {
+             const execute = chrome.scripting.executeScript;
+             const productTab = {id:1,url:'https://www.amazon.com/dp/B0CNY1YVDD'};
+             let active = stage === 'initial' ? productTab : {id:1,url:'https://example.com/'};
+             chrome.tabs.query = async () => [active];
+             chrome.permissions.contains = async () => false;
+             chrome.scripting.executeScript = async options => {
+                 const [response] = await execute(options);
+                 return new Promise(resolve => {
+                     window.releaseExtraction = change => {
+                         if(change === 'tab')active = {...active,id:2};
+                         if(change === 'asin')active = {...active,url:'https://www.amazon.com/dp/B0GZ3FK1SW'};
+                         if(change === 'returned-asin')response.result.asin = 'B0GZ3FK1SW';
+                         if(change === 'returned-url')response.result.url = 'https://example.com/dp/B0CNY1YVDD';
+                         resolve([response]);
+                     };
+                 });
+             };
+             window.prepareRefresh = () => {active = productTab;};
+         }""", stage)
+         race.set_content(html)
+         if stage == 'refresh':
+             race.wait_for_function("document.getElementById('status').textContent.includes('Enter a product manually')")
+             race.evaluate("""async () => {
+                 window.prepareRefresh();
+                 await refreshActive();
+                 void document.getElementById('detect').onclick().then(() => {window.refreshFinished=true;});
+             }""")
+         race.wait_for_function("typeof window.releaseExtraction === 'function'")
+         race.evaluate("change => window.releaseExtraction(change)", change)
+         if stage == 'refresh':
+             race.wait_for_function("window.refreshFinished")
+         else:
+             race.wait_for_function("document.getElementById('status').textContent.includes('Enter a product manually')")
+         assert race.locator('#query').input_value()=='', (stage,change)
+         assert race.evaluate("async () => Object.keys((await chrome.storage.local.get()).drafts||{}).every(key=>key==='manual')"), (stage,change)
+         race.close()
  assert not errors,errors
  b.close()

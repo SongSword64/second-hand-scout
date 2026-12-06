@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Resume interrupted local-data deletion before restoring any saved state.
 - Stop passive listing thumbnail loads and restrict optional visual matching to approved image origins.
 - Prevent panels opening during a local reset from restoring deleted data, and support legacy HTTPS Amazon product links in saved comparisons.
 - Restrict automated marketplace requests to the selected adapter's search endpoints, request only the needed hosts, and stop on redirects.

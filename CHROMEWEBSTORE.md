@@ -37,7 +37,7 @@ Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use
 
 Clear all local data deletes notebook entries, saved drafts, cached comparisons, preferences, feedback and distance overrides from the current Chrome profile. The extension retains only an anonymous reset marker to prevent older panels from restoring deleted data. Granted Chrome host permissions can be revoked through Chrome's extension settings.
 
-Panels opening during a reset wait for deletion to finish before loading local data. Stored bare-domain Amazon product links are normalized to the HTTPS www.amazon.com destination. Live extraction remains scoped to the approved HTTPS host.
+Panels opening during a reset wait for deletion to finish before loading local data. An interrupted reset resumes on the next panel opening before any saved data is displayed. Stored bare-domain Amazon product links are normalized to the HTTPS www.amazon.com destination. Live extraction remains scoped to the approved HTTPS host.
 
 ## Draft reviewer walkthrough
 

@@ -94,6 +94,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             page.evaluate("""() => {
                 const remove = chrome.storage.local.remove.bind(chrome.storage.local);
                 chrome.storage.local.remove = async keys => {
+                    chrome.storage.local.remove = remove;
                     await new Promise(resolve => { window.finishReset = resolve; });
                     return remove(keys);
                 };
@@ -131,6 +132,25 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             other_panel.reload()
             expect(other_panel.locator("#query")).to_have_value("Fresh draft")
             expect(other_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
+            other_panel.evaluate("() => { chrome.storage.local.remove = async () => { throw Error('Fixture interrupted reset'); }; }")
+            other_panel.once("dialog", lambda dialog: dialog.accept())
+            other_panel.get_by_role("button", name="Clear all local data").click()
+            expect(other_panel.locator("#status")).to_contain_text("Could not finish clearing")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return saved.resetPending === true && saved.drafts?.manual?.query === 'Fresh draft';
+            }""")
+            expect(opening_panel.locator("#status")).to_contain_text("Local data reset started")
+            opening_panel.evaluate("() => writeLocal({records:[{title:'Late writer'}]})")
+            recovery_panel = browser.new_page()
+            recovery_panel.goto(page.url)
+            expect(recovery_panel.locator("#status")).to_contain_text("Enter a product manually")
+            expect(recovery_panel.locator("#query")).to_have_value("")
+            expect(opening_panel.locator("#status")).to_contain_text("Local data cleared")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return !saved.resetPending && !saved.records && !saved.drafts?.manual?.query;
+            }""")
             assert not errors, errors
         finally:
             browser.close()
