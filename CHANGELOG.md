@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Add a confirmed reset for all extension data stored in the current Chrome profile.
 - Check the active tab and document before reading an Amazon product.
 - Validate saved product and marketplace listing links before making them clickable.
 - Keep manually opened marketplace search links available independently of automated retrieval. Marketplace selections filter both.
