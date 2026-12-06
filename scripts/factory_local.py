@@ -38,46 +38,61 @@ def authorization(ledger, task_id, controller):
 
 def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
     windows = os.name == "nt"
+    payload = prompt.encode("utf-8") if prompt is not None else b""
     if windows:
         from factory_windows_job import Job
-        # Wait for the prompt before spawning the worker, so assignment to
-        # the job happens before any model process or descendants can start.
-        gate = ("import subprocess, sys; prompt = sys.stdin.buffer.read(); "
-                "sys.exit(subprocess.run(sys.argv[1:], input=prompt).returncode) if prompt else sys.exit(1)")
+        # Gate the worker until the job contains its parent process.
+        gate = (
+            "import subprocess, sys; data = sys.stdin.buffer.read(); "
+            "sys.exit(subprocess.run(sys.argv[1:], input=data[1:]).returncode) "
+            "if data else sys.exit(1)"
+        )
         argv = [sys.executable, "-I", "-c", gate, *argv]
-    with subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                          stderr=subprocess.DEVNULL, start_new_session=not windows) as child:
-        job = None
+        payload = b"1" + payload
+
+    child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=not windows)
+    job = None
+    try:
+        if windows:
+            job = Job(child)
         try:
-            if windows:
-                job = Job(child)
-            child.stdin.write(prompt.encode("utf-8"))
+            child.stdin.write(payload)
             child.stdin.close()
-            next_heartbeat = time.monotonic()
-            while True:
-                now = time.monotonic()
-                result = child.poll()
-                if result is not None:
-                    return ("completed" if result == 0 else "failed"), result
-                if cancelled():
-                    return "cancelled", None
-                if now >= deadline:
-                    return "timed-out", None
-                if now >= next_heartbeat:
-                    heartbeat()
-                    next_heartbeat = now + interval
-                time.sleep(0.1)
-        finally:
+        except BrokenPipeError:
+            pass
+
+        next_heartbeat = time.monotonic()
+        while True:
+            now = time.monotonic()
+            result = child.poll()
+            if result is not None:
+                return ("completed" if result == 0 else "failed"), result
+            if cancelled():
+                return "cancelled", None
+            if now >= deadline:
+                return "timed-out", None
+            if heartbeat is not None and now >= next_heartbeat:
+                heartbeat()
+                next_heartbeat = now + interval
+            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+    finally:
+        try:
             if job is not None:
                 job.stop()
             elif windows:
-                # Assignment failed and the worker never received the prompt.
+                # Assignment failed and the worker never received its gate.
                 child.kill()
             else:
                 try:
                     os.killpg(child.pid, signal.SIGKILL)
                 except ProcessLookupError:
                     pass
+        finally:
+            try:
+                child.stdin.close()
+            except BrokenPipeError:
+                pass
             child.wait(timeout=5)
 
 
@@ -94,7 +109,8 @@ def codex_command():
 
 
 def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, prompt,
-              *, command_factory=codex_command, process_runner=run_process, mutate=apply):
+              *, command_factory=codex_command, process_runner=run_process, setup_runner=run_process,
+              mutate=apply):
     # The launcher accepts an operator-written prompt, never content fetched
     # by the controller from a GitHub issue or review.
     if not prompt.strip() or len(prompt.encode("utf-8")) > 4096:
@@ -160,20 +176,23 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
         else:
             path.parent.mkdir(parents=True, exist_ok=False)
             revision = ledger["observation"]["revision"]
-            remaining = deadline - time.monotonic()
-            if remaining > 0:
-                timeout = min(remaining, 30)
-                try:
-                    git(root, "worktree", "add", "-b", branch, str(path), revision, timeout=timeout)
-                except subprocess.TimeoutExpired:
-                    if timeout < remaining and time.monotonic() < deadline:
-                        raise
-                    status = "timed-out"
-            if cancel_file.exists():
+            setup_deadline = min(deadline, time.monotonic() + 30)
+            status, code = setup_runner(
+                ["git", "worktree", "add", "-b", branch, str(path), revision],
+                root, None, setup_deadline, 0, None, cancel_file.exists,
+            )
+            if status == "timed-out" and setup_deadline < deadline:
+                status = "escalated"
+                raise TimeoutError("worktree setup exceeded 30 seconds")
+            if status == "failed":
+                status = "escalated"
+                raise RuntimeError(f"worktree setup failed with exit code {code}")
+            if status == "cancelled" or cancel_file.exists():
                 status = "cancelled"
             elif status == "timed-out" or time.monotonic() >= deadline:
                 status = "timed-out"
             else:
+                status, code = "escalated", None
                 current = json.loads(ledger_path.read_text(encoding="utf-8"))
                 held = next(task for task in current["tasks"] if task["id"] == task_id)
                 if (held["state"] != "executing" or held["owner"] != worker

@@ -1,12 +1,13 @@
 """Local fixture workers exercise real process supervision without model calls."""
 import json
+import os
 import subprocess
 from pathlib import Path
 import sys
 import tempfile
 import time
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import MagicMock, Mock, patch
 
 from factory_local import authorization, request_termination, run_process, supervise
 from factory_controller import VersionConflict, apply, step
@@ -30,6 +31,17 @@ class LocalTests(unittest.TestCase):
                                  cwd, "fixture", time.monotonic() + 5,
                                  0.1, heartbeat, lambda: False)
             self.assertEqual(result, ("failed", 3))
+
+    def test_failed_cleanup_does_not_wait_without_a_timeout(self):
+        process = MagicMock()
+        process.poll.return_value = 0
+        process.wait.side_effect = subprocess.TimeoutExpired("fixture", 5)
+        end_tree = "factory_windows_job.Job" if os.name == "nt" else "factory_local.os.killpg"
+        with patch("factory_local.subprocess.Popen", return_value=process), patch(end_tree):
+            with self.assertRaises(subprocess.TimeoutExpired):
+                run_process(["fixture"], Path.cwd(), None, time.monotonic() + 3, 0, None, lambda: False)
+        process.wait.assert_called_once_with(timeout=5)
+        process.__exit__.assert_not_called()
 
     def test_authorization_ownership_accounting_and_quarantine(self):
         task = {"id": "task", "state": "ready", "scope": ["scripts"], "approval_required": True}
@@ -84,11 +96,15 @@ class LocalTests(unittest.TestCase):
             ledger = root / "ledger.json"
             ledger.write_text(json.dumps(mission), encoding="utf-8")
             factory = Mock(return_value=["fixture"])
-            with patch("factory_local.git", side_effect=["https://github.com/owner/repo", ""]) as git:
+            setup = Mock(return_value=("completed", 0))
+            with patch("factory_local.git", return_value="https://github.com/owner/repo"):
+                started = time.monotonic()
                 result = supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
-                                   "fixture", command_factory=factory, process_runner=worker, mutate=mutate)
-                self.assertGreater(git.call_args.kwargs["timeout"], 0)
-                self.assertLessEqual(git.call_args.kwargs["timeout"], 2)
+                                   "fixture", command_factory=factory, process_runner=worker,
+                                   setup_runner=setup, mutate=mutate)
+            self.assertEqual(setup.call_args.args[0][:3], ["git", "worktree", "add"])
+            self.assertGreater(setup.call_args.args[3], started)
+            self.assertLessEqual(setup.call_args.args[3], started + 3)
             self.assertEqual(result["status"], "completed")
             self.assertEqual(tries, {"heartbeat": 2, "worker-result": 2})
             self.assertEqual(len(json.loads(ledger.read_text())["resources"]), 1)
@@ -114,15 +130,11 @@ class LocalTests(unittest.TestCase):
                 ledger.write_text(json.dumps(mission), encoding="utf-8")
                 runner = Mock(side_effect=lambda *args: request_termination(None, None))
 
-                def git_stub(root, *args, timeout=30):
-                    if args[0] == "remote":
-                        return "https://github.com/owner/repo"
-                    if expected == "timed-out":
-                        raise subprocess.TimeoutExpired("git worktree", timeout)
-
-                with patch("factory_local.git", side_effect=git_stub):
+                setup = Mock(return_value=("timed-out" if expected == "timed-out" else "completed", None))
+                with patch("factory_local.git", return_value="https://github.com/owner/repo"):
                     result = supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
                                        "fixture", command_factory=lambda: ["fixture"], process_runner=runner,
+                                       setup_runner=setup,
                                        mutate=lambda p, command: apply(p, command, observer=observer))
                 self.assertEqual(result["status"], expected)
                 self.assertEqual(runner.call_count, int(expected == "cancelled"))
