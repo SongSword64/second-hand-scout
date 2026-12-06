@@ -17,6 +17,37 @@ def wait_for_extension_state(page, predicate):
         page.wait_for_timeout(25)
     raise AssertionError(f"Timed out waiting for extension state: {predicate}")
 
+
+def check_worker_restart(browser, page, worker_url):
+    """Observe a real MV3 worker stop and restart in the isolated profile."""
+    session = browser.new_cdp_session(page)
+    versions = {}
+
+    def remember_versions(event):
+        for version in event["versions"]:
+            if version["scriptURL"] == worker_url:
+                versions[version["versionId"]] = version["runningStatus"]
+
+    def wait_for_status(status):
+        deadline = monotonic() + 10
+        while monotonic() < deadline:
+            matches = [version_id for version_id, state in versions.items() if state == status]
+            if matches:
+                return matches[0]
+            page.wait_for_timeout(25)
+        raise AssertionError(f"Extension worker did not reach {status}: {versions}")
+
+    try:
+        session.on("ServiceWorker.workerVersionUpdated", remember_versions)
+        session.send("ServiceWorker.enable")
+        version_id = wait_for_status("running")
+        session.send("ServiceWorker.stopWorker", {"versionId": version_id})
+        wait_for_status("stopped")
+        session.send("ServiceWorker.startWorker", {"scopeURL": worker_url.rsplit("/", 1)[0] + "/"})
+        wait_for_status("running")
+    finally:
+        session.detach()
+
 root = Path(__file__).resolve().parent
 version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["version"]
 with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
@@ -77,6 +108,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
                         && saved.selectedMarkets?.includes('KSL') && !saved.selectedMarkets.includes('eBay');
                 }"""
             )
+            check_worker_restart(browser, page, worker.url)
             page.reload()
             expect(page.locator("#query")).to_have_value("Fixture headphones")
             expect(selected.get_by_role("checkbox", name="eBay", exact=True)).not_to_be_checked()
@@ -112,11 +144,11 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             other_panel = browser.new_page()
             other_panel.goto(page.url)
             expect(other_panel.locator("#query")).to_have_value("Fixture headphones")
-            worker.evaluate("() => chrome.storage.local.set({legacyData: 'fixture'})")
+            page.evaluate("() => chrome.storage.local.set({legacyData: 'fixture'})")
             page.once("dialog", lambda dialog: dialog.dismiss())
             clear = page.get_by_role("button", name="Clear all local data")
             clear.click()
-            assert worker.evaluate("async () => (await chrome.storage.local.get('legacyData')).legacyData") == "fixture"
+            assert page.evaluate("async () => (await chrome.storage.local.get('legacyData')).legacyData") == "fixture"
             page.evaluate("""() => {
                 const remove = chrome.storage.local.remove.bind(chrome.storage.local);
                 chrome.storage.local.remove = async keys => {
@@ -128,7 +160,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             page.once("dialog", lambda dialog: dialog.accept())
             clear.click()
             wait_for_extension_state(page, "() => typeof window.finishReset === 'function'")
-            assert worker.evaluate("""async () => {
+            assert page.evaluate("""async () => {
                 const saved = await chrome.storage.local.get(null);
                 return Boolean(saved.resetGeneration) && saved.legacyData === 'fixture';
             }""")
@@ -162,7 +194,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             other_panel.once("dialog", lambda dialog: dialog.accept())
             other_panel.get_by_role("button", name="Clear all local data").click()
             expect(other_panel.locator("#status")).to_contain_text("Could not finish clearing")
-            assert worker.evaluate("""async () => {
+            assert page.evaluate("""async () => {
                 const saved = await chrome.storage.local.get(null);
                 return saved.resetPending === true && saved.drafts?.manual?.query === 'Fresh draft';
             }""")
@@ -173,11 +205,11 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             expect(recovery_panel.locator("#status")).to_contain_text("Enter a product manually")
             expect(recovery_panel.locator("#query")).to_have_value("")
             expect(opening_panel.locator("#status")).to_contain_text("Local data cleared")
-            assert worker.evaluate("""async () => {
+            assert page.evaluate("""async () => {
                 const saved = await chrome.storage.local.get(null);
                 return !saved.resetPending && !saved.records && !saved.drafts?.manual?.query;
             }""")
             assert not errors, errors
         finally:
             browser.close()
-print("Packaged Chromium smoke passed: MV3 worker, persistent marketplace filters and manual navigation with retrieval disabled.")
+print("Packaged Chromium smoke passed: MV3 worker restart, persistent filters and manual navigation with retrieval disabled.")
