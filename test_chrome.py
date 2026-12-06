@@ -27,9 +27,13 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
         browser = playwright.chromium.launch_persistent_context(
             Path(directory) / "profile",
             channel="chromium",
-            args=[f"--disable-extensions-except={extension}", f"--load-extension={extension}"],
+            args=[
+                f"--disable-extensions-except={extension}", f"--load-extension={extension}",
+                "--host-resolver-rules=MAP * ~NOTFOUND",
+            ],
         )
         try:
+            browser.set_offline(True)
             worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker")
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
             assert worker.evaluate("chrome.runtime.getManifest().optional_host_permissions") == ["https://www.amazon.com/*"]
@@ -77,12 +81,33 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             expect(page.locator("#query")).to_have_value("Fixture headphones")
             expect(selected.get_by_role("checkbox", name="eBay", exact=True)).not_to_be_checked()
             expect(page.locator("#sites").get_by_role("link")).to_have_count(3)
-            browser.route("https://classifieds.ksl.com/**", lambda route: route.fulfill(body="Synthetic search page"))
+            assert len(browser.pages) == 2
+            page.evaluate("""() => {
+                const create = chrome.tabs.create.bind(chrome.tabs);
+                window.openedSearches = [];
+                chrome.tabs.create = async options => {
+                    const tab = await create(options);
+                    window.openedSearches.push({id:tab.id,url:options.url,active:tab.active});
+                    return tab;
+                };
+            }""")
             link = page.locator("#sites").get_by_role("link", name="KSL Classifieds")
             expected_url = link.get_attribute("href")
             with browser.expect_page() as opened:
                 link.click()
-            opened.value.wait_for_url(expected_url)
+            wait_for_extension_state(page, "() => window.openedSearches.length === 1")
+            assert page.evaluate("window.openedSearches[0].url") == expected_url
+            opened.value.close()
+            existing_tabs = {tab["id"] for tab in page.evaluate("() => chrome.tabs.query({})")}
+            expected_urls = page.locator("#sites a").evaluate_all("links => links.map(link => link.href)")
+            page.get_by_role("button", name="Open all searches").click()
+            wait_for_extension_state(page, "() => window.openedSearches.length === 4")
+            searches = page.evaluate("window.openedSearches.slice(1)")
+            assert sorted(tab["url"] for tab in searches) == sorted(expected_urls)
+            assert all(not tab["active"] for tab in searches)
+            search_ids = {tab["id"] for tab in searches}
+            assert {tab["id"] for tab in page.evaluate("() => chrome.tabs.query({})")} - existing_tabs == search_ids
+            page.evaluate("(ids) => chrome.tabs.remove(ids)", list(search_ids))
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             other_panel = browser.new_page()
             other_panel.goto(page.url)
