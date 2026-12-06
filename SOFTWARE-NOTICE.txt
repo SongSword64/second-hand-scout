@@ -1,0 +1,9 @@
+SecondHandScout extension software is subject to the terms of the Mozilla
+Public License, v. 2.0. A copy is included in LICENSE. You can also obtain
+the license at https://mozilla.org/MPL/2.0/.
+
+SecondHandScout source code is available at
+https://github.com/SongSword64/second-hand-scout.
+
+The bundled geographic data is covered separately in DATA-NOTICE.txt.
+This notice grants no rights to the SecondHandScout name or icon artwork.

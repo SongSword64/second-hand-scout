@@ -1,6 +1,6 @@
 # Chrome Web Store submission dossier — draft, not approved
 
-Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare an Amazon product with secondhand listings and estimated acquisition costs. Category candidate: Shopping. Short description: Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.
+**SecondHandScout 0.9.0** is a manual-search release candidate for owner review. Its purpose is to help shoppers open secondhand searches and save price comparisons. The proposed category is Shopping.
 
 The packaged Chromium smoke covers extension initialization, local draft persistence, manual single-link and bulk tab creation, and an observed MV3 worker stop and restart in a clean, offline profile. It verifies that the panel restores saved data after restart and that bulk opening follows the saved marketplace selection without host grants. Live marketplace access and release authorization require separate evidence.
 
@@ -33,9 +33,9 @@ Where automated collection is enabled, direct listing requests omit credentials 
 
 The packaged Chromium smoke test verifies clean installation and the manual flow. The mocked browser fixture verifies the direct-fetch privacy options with synthetic listings. Marketplace requests and thumbnail behavior still require authorized live validation. See [the hosted manual-flow and package run](https://github.com/SongSword64/second-hand-scout/actions/runs/47578728685).
 
-Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. Third-party data: CC BY 4.0 ZIP subset, see README. Software license undecided.
+Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use certification: pending owner review. Remote hosted code: no remote executable code intended; verify packaged code, fetch parsing, CSP and dependencies. The extension software is licensed under [MPL-2.0](LICENSE), and the third-party ZIP subset retains its separate CC BY 4.0 terms.
 
-The packaged DATA-NOTICE.txt records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. The software license and branding still require owner decisions.
+The package contains LICENSE, SOFTWARE-NOTICE.txt and DATA-NOTICE.txt. The data notice records the verified upstream CSV revision and checksum. All 31 included ZIP codes, city names and coordinate pairs matched that source. Branding and icon rights still require owner confirmation.
 
 The release packager writes consistent line endings and archive metadata for runtime text while preserving PNG bytes. It stores the small runtime files without compression so different zlib versions produce the same archive bytes. CI compares packages built from LF and CRLF checkouts before uploading the checksummed ZIP.
 
@@ -47,8 +47,8 @@ Panels opening during a reset wait for deletion to finish before loading local d
 
 1. Start Chrome with a clean profile. Install the review build and click the SecondHandScout toolbar icon to open its side panel.
 2. Enter a product name, ZIP code and marketplace region. Select KSL Classifieds and clear eBay. Confirm the search links reflect the selection. Click a selected link to open the site's normal search. The panel asks for no marketplace host access in the manual search flow.
-3. Enter a listing price and save a notebook entry. Close and reopen the panel and confirm that the entry and marketplace selections persist. Remove the test entry when finished.
-4. Update this walkthrough for the final release candidate with each authorized retrieval path, its permissions and an approved way for reviewers to verify results. The current development package supports the manual flow with an empty retrieval allowlist.
+3. Enter a listing price and save a notebook entry. Close and reopen the panel and confirm that the entry and marketplace selections persist. Use **Clear all local data** to remove the example data, then reopen the panel to verify defaults.
+4. For the optional Amazon path, open a supported Amazon product in the clean profile. Use **Refresh product / enable Amazon tracking** to request access to Amazon. Check that the permission dialog identifies only Amazon, and that manual entry remains available if access is declined. Revoke the grant in Chrome's extension settings. Native grant, denial, revocation, and live page extraction are outside the automated offline smoke.
 
 ## Draft privacy policy for the manual-search build
 
@@ -68,17 +68,17 @@ If you choose **Copy diagnostics**, the extension copies the displayed product d
 
 ### Deleting data and changing access
 
-Use **Clear all local data** in the side panel to remove saved drafts, preferences, comparison entries and any older cached results from this Chrome profile. If a reset is interrupted, opening the panel resumes it. Chrome stores a reset marker so an already-open panel cannot restore deleted data. To revoke optional Amazon access, use Chrome's extension settings.
+Use **Clear all local data** in the side panel to remove saved drafts, preferences, comparison entries and any older cached results from this Chrome profile. If a reset is interrupted, opening the panel resumes it. Chrome stores a reset marker so an already-open panel cannot restore deleted data. The reset leaves browser history, site cookies and Chrome permission grants in place. To revoke optional Amazon access, use Chrome's extension settings.
 
 Before publishing the policy, confirm the release operator and support contact, review the exact submitted package, complete the Developer Dashboard disclosure and publish a stable policy URL. If authorized retrieval, image matching or a backend is added, revise this text to describe the actual data transfers, recipients and retention before enabling the feature.
 
 ## Draft store listing for the manual-search build
 
-**Short description** — Open secondhand searches for the product you are viewing and save price comparisons in a local notebook.
+**Short description** — Open secondhand marketplace searches and save manual price comparisons in a local notebook.
 
 **Description** — Search secondhand marketplaces from the Chrome side panel. Use an Amazon product as your starting point or enter a search term yourself. Choose the marketplaces you want, then open a search link to browse that site. Save prices and estimated costs in the notebook to compare options before you buy. Purchases stay on the marketplace.
 
-Draft screenshots from the installed extension with synthetic entries and networking disabled. Capture the approved release build after confirming scope and branding.
+Candidate screenshots from the installed extension with synthetic entries and networking disabled. Review scope and branding before approving these assets for submission.
 
 - [Choose marketplaces and open searches](docs/store-draft/manual-search.jpg)
 - [Save a local price comparison](docs/store-draft/local-notebook.jpg)
@@ -89,14 +89,15 @@ Draft screenshots from the installed extension with synthetic entries and networ
 - [ ] Audit XSS, unsafe URLs, message boundaries, network and cookie behavior, storage retention/deletion.
 - [ ] Test actual MV3 extension in Chrome, permissions and redirects, real marketplace failures and fallback.
 - [ ] Publish accurate privacy policy and complete dashboard data disclosures.
-- [ ] Verify trademark/asset rights and choose software license.
+- [x] Record the owner's MPL-2.0 software license decision and include the license and notices in the package.
+- [ ] Verify trademark and asset rights before distribution.
 - [ ] Prepare screenshots, icons, listing copy, support contact and reviewer test instructions.
 - [ ] Owner confirms 2FA, developer account and submission approval.
 - [ ] Review current store policies and package; submit manually, no automatic store upload.
 
 Official references: https://developer.chrome.com/docs/extensions/ai/build-with-ai ; https://developer.chrome.com/docs/webstore/program-policies/policies ; https://developer.chrome.com/docs/webstore/cws-dashboard-privacy .
 
-## Readiness review — 2026-12-05 (proposed changes, not yet merged)
+## Retrieval constraints and prior verification
 - Direct fetch omits credentials and referrer. The mocked Chromium fixture verifies those options. Remote thumbnails and user-opened pages have separate network behavior. Live marketplace authorization and verification remain open.
 - Runtime ZIP packaging includes icons/scout.svg and checks local script/image/stylesheet references. Draft PR #17 passed the packaged installation smoke test in hosted Chromium.
 - Meta states unauthorized automation violates its terms: https://about.fb.com/news/2021/04/how-we-combat-scraping/ . Craigslist explicitly restricts copying/collection and aggregation: https://www.craigslist.org/about/terms.of.use/en . eBay requires express permission for automated access: https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259 . KSL Classifieds terms: https://www.ksl.com/article/50077580/ksl-classifieds-terms-of-use ; general terms still require review. No source authorization established; user-opened collection is not inherently exempt.

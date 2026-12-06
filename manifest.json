@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "SecondHandScout",
   "version": "0.9.0",
-  "description": "Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.",
+  "description": "Open secondhand marketplace searches and save manual price comparisons in a local notebook.",
   "permissions": [
     "activeTab",
     "scripting",

@@ -15,7 +15,8 @@ if len(sys.argv) > 1:
     assert sys.argv[1] == "v" + version, "Tag and manifest version differ"
 # Data attribution is required in the distributed package.
 text_runtime = ["manifest.json", "background.js", "collect.js", "core.js", "extract.js",
-                "geo.js", "popup.html", "popup.js", "style.css", "DATA-NOTICE.txt", "icons/scout.svg"]
+                "geo.js", "popup.html", "popup.js", "style.css", "LICENSE", "SOFTWARE-NOTICE.txt",
+                "DATA-NOTICE.txt", "icons/scout.svg"]
 binary_runtime = [p.relative_to(root).as_posix() for p in sorted((root / "icons").glob("*.png"))]
 runtime = text_runtime + binary_runtime
 required = [manifest["background"]["service_worker"], manifest["side_panel"]["default_path"]]
