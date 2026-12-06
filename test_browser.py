@@ -251,5 +251,80 @@ with sync_playwright() as p:
  assert permissions.evaluate('window.__tabs')==0
  assert permissions.locator('#sites').get_by_role('link', name='KSL Classifieds').is_visible()
  assert permissions.locator('#candidates .candidate').count()==0
+ for interactive in (False, True):
+     pending = b.new_page()
+     pending.on('pageerror',lambda e:errors.append(str(e)))
+     pending.evaluate(mock_environment)
+     pending.evaluate("""interactive => {
+         const get = chrome.storage.local.get;
+         chrome.storage.local.get = async (...args) => structuredClone(await get(...args));
+         window.__decisions = [];
+         for(const method of ['contains','request']){
+             chrome.permissions[method] = ({origins}) => new Promise(resolve => {
+                 window.__decisions.push({method,origins});
+                 window.resolvePermission = resolve;
+             });
+         }
+         return chrome.storage.local.set({
+             selectedMarkets:['KSL','eBay'], settings:{autoCompare:!interactive},
+         });
+     }""", interactive)
+     pending.set_content(html)
+     if interactive:
+         pending.locator('#collect').click()
+     pending.wait_for_function("typeof window.resolvePermission === 'function'")
+     assert pending.locator('#forceCollect').is_disabled()
+     assert pending.evaluate('window.__decisions')==[{
+         'method':'request' if interactive else 'contains',
+         'origins':['https://classifieds.ksl.com/*','https://www.ebay.com/*'],
+     }]
+     pending.evaluate("document.getElementById('collectStatus').textContent = 'Previous comparison status'")
+     pending.locator('#marketplaces').get_by_label('eBay', exact=True).uncheck()
+     assert pending.locator('#collectStatus').inner_text()==''
+     assert pending.evaluate('collection.signal.aborted')
+     pending.evaluate('window.resolvePermission(false)')
+     pending.wait_for_function("!busy && collection===null && !document.getElementById('forceCollect').disabled")
+     assert pending.locator('#collectStatus').inner_text()==''
+     assert pending.locator('#sites').get_by_role('link',name='KSL Classifieds').is_visible()
+     assert pending.locator('#sites').get_by_role('link',name='eBay',exact=True).count()==0
+     assert pending.evaluate('window.__requests')==[]
+     assert pending.evaluate('window.__tabs')==0
+     pending.close()
+ navigation = b.new_page()
+ navigation.on('pageerror',lambda e:errors.append(str(e)))
+ navigation.evaluate(mock_environment)
+ navigation.evaluate("""() => {
+     const extractFixture = chrome.scripting.executeScript;
+     chrome.tabs.onUpdated = {addListener(callback){window.__tabUpdated = callback;}};
+     chrome.scripting.executeScript = async options => {
+         const [original] = await extractFixture(options);
+         const url = window.__activeUrl || original.result.url;
+         const asin = url.split('/').pop();
+         const first = asin === 'B0CNY1YVDD';
+         return [{result:{...original.result, asin, url,
+             title:first?'Sony headphones':'Sony speakers',
+             kind:first?'headphones':'speakers',
+             variations:{color:first?'Blue':'Red'},
+         }}];
+     };
+     window.navigateProduct = asin => {
+         window.__activeUrl = 'https://www.amazon.com/dp/'+asin;
+         window.__tabUpdated(1,{url:window.__activeUrl});
+     };
+ }""")
+ navigation.set_content(html)
+ first_variant = navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Blue')
+ first_variant.uncheck()
+ navigation.locator('#query').fill('First product draft')
+ navigation.evaluate("window.navigateProduct('B0GZ3FK1SW')")
+ navigation.wait_for_function("document.getElementById('identity').textContent.includes('B0GZ3FK1SW')")
+ assert navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Red').is_checked()
+ navigation.locator('#query').fill('Second product draft')
+ navigation.evaluate("window.navigateProduct('B0CNY1YVDD')")
+ navigation.wait_for_function("document.getElementById('query').value === 'First product draft'")
+ assert not first_variant.is_checked()
+ assert navigation.evaluate("async () => (await chrome.storage.local.get()).drafts.B0GZ3FK1SW.query")=='Second product draft'
+ assert navigation.evaluate('window.__requests.length===0 && window.__tabs===0')
+ navigation.close()
  assert not errors,errors
  b.close()
