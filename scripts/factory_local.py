@@ -11,11 +11,12 @@ import sys
 import time
 import uuid
 
-from factory_controller import apply
+from factory_controller import VersionConflict, apply
 
 
-def git(root, *args):
-    return subprocess.check_output(["git", "-C", str(root), *args], encoding="utf-8", timeout=30).strip()
+def git(root, *args, timeout=30):
+    return subprocess.check_output(["git", "-C", str(root), *args],
+                                   encoding="utf-8", timeout=timeout).strip()
 
 
 def authorization(ledger, task_id, controller):
@@ -96,6 +97,13 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     task = authorization(ledger, task_id, controller)
     limit = task.get("execution_seconds")
     lease = ledger.get("lease_seconds")
+    attempts = ledger.get("remaining_attempts")
+    if type(attempts) is not int or attempts <= 0:
+        raise ValueError("positive integer attempt budget required")
+    mission_deadline = ledger.get("deadline")
+    if mission_deadline is not None and (type(mission_deadline) not in (int, float)
+                                         or not math.isfinite(mission_deadline)):
+        raise ValueError("finite mission deadline required")
     if (type(limit) not in (int, float) or not math.isfinite(limit) or not 0 < limit <= 900
             or type(lease) not in (int, float) or not math.isfinite(lease) or lease < 3):
         raise ValueError("set a positive task time budget up to 900 seconds and a lease of at least 3 seconds")
@@ -110,39 +118,52 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     branch = "factory/worker-" + worker.removeprefix("local-process-")
     path = worktrees / worker / root.name
 
-    def change(action, **fields):
+    def change(action, retry_until=None, **fields):
         nonlocal ledger
-        ledger = mutate(ledger_path, {"version": ledger["version"], "action": action, **fields})
+        while True:
+            if retry_until is not None:
+                ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
+            try:
+                ledger = mutate(ledger_path, {"version": ledger["version"], "action": action, **fields})
+                return
+            except (FileExistsError, VersionConflict):
+                if retry_until is None or time.monotonic() >= retry_until:
+                    raise
+                time.sleep(min(0.05, max(0, retry_until - time.monotonic())))
 
     change("claim", task=task_id, actor=worker)
     start = time.monotonic()
+    deadline = start + limit
+    if mission_deadline is not None:
+        deadline = min(deadline, start + mission_deadline - time.time())
     status, code = "escalated", None
+
+    def heartbeat():
+        change("heartbeat", min(deadline, time.monotonic() + min(lease / 6, 1)),
+               task=task_id, actor=worker)
+
     try:
-        path.parent.mkdir(parents=True, exist_ok=False)
-        revision = ledger["observation"]["revision"]
-        git(root, "worktree", "add", "-b", branch, str(path), revision)
-        deadline = start + limit
-        if ledger.get("deadline") is not None:
-            deadline = min(deadline, time.monotonic() + ledger["deadline"] - time.time())
         if cancel_file.exists():
             status = "cancelled"
         elif time.monotonic() >= deadline:
             status = "timed-out"
         else:
-            status, code = process_runner(argv, path, prompt, deadline,
-                                      min(lease / 3, 5),
-                                      lambda: change("heartbeat", task=task_id, actor=worker),
-                                      cancel_file.exists)
-    except BaseException:
-        # If process cleanup cannot be established, keep the reservation.
-        status = "escalated"
-        raise
+            path.parent.mkdir(parents=True, exist_ok=False)
+            revision = ledger["observation"]["revision"]
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                git(root, "worktree", "add", "-b", branch, str(path), revision, timeout=min(remaining, 30))
+            if cancel_file.exists():
+                status = "cancelled"
+            elif time.monotonic() >= deadline:
+                status = "timed-out"
+            else:
+                status, code = process_runner(argv, path, prompt, deadline,
+                                              min(lease / 3, 5), heartbeat, cancel_file.exists)
     finally:
-        # Reload to record outcomes even if a concurrent observer advanced the
-        # version. The transition still verifies the exclusive worker identity.
-        ledger = json.loads(ledger_path.read_text(encoding="utf-8"))
-        change("worker-result", task=task_id, actor=worker, status=status, exit_code=code,
-               elapsed_seconds=time.monotonic() - start, branch=branch)
+        # An unexpected launch/control error keeps the reservation quarantined.
+        change("worker-result", time.monotonic() + 2, task=task_id, actor=worker,
+               status=status, exit_code=code, elapsed_seconds=time.monotonic() - start, branch=branch)
     return {"status": status, "exit_code": code, "worktree": str(path), "branch": branch}
 
 
