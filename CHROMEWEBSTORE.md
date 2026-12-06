@@ -13,18 +13,14 @@ The marketplace authorization list is empty in this build. Selected marketplaces
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
-| activeTab | Temporary access to user-selected page for extraction. Verify still necessary alongside optional host access. |
-| scripting | Run packaged product/listing extractors in authorized pages. |
+| activeTab | Temporary page access after a toolbar click. The extractor checks that the active tab is a supported Amazon product before reading it. |
+| scripting | Run the packaged Amazon extractor when the toolbar click or optional host grant allows it. |
 | storage | Keep preferences, product drafts, results, feedback and estimates locally. |
 | sidePanel | Persistent comparison interface. |
-| tabs | Observe Amazon navigation and identify active page; audit whether narrower access suffices. |
+| tabs | Identify whether the active tab is an Amazon product before requesting site access or running extraction. Observe tab navigation while the panel is open. |
 | https://www.amazon.com/* | Optional product identification and navigation tracking. |
-| https://classifieds.ksl.com/* | Optional KSL search and rendered-page extraction. |
-| https://www.facebook.com/* | Optional Marketplace search and rendered-page extraction; restrict scope in code, review policy. |
-| https://*.craigslist.org/* | Optional regional Craigslist search and redirects. |
-| https://www.craigslist.org/* | Optional redirect destination; audit redundancy with wildcard. |
-| https://craigslist.org/* | Optional bare-domain redirect destination; audit redundancy with wildcard. |
-| https://www.ebay.com/* | Optional listing and sold-price searches. |
+
+The current manifest declares no marketplace host permissions. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
 
 ## Data flow and draft disclosures
 The extension reads Amazon product information when it has page access and keeps drafts, comparisons, preferences, cached results and feedback in Chrome's local storage. When a shopper opens a manual search link, the marketplace receives the query and any location filters included in that URL as part of ordinary browser navigation. The marketplace may use its own cookies on that page.

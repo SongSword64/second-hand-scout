@@ -21,13 +21,7 @@
   },
   "minimum_chrome_version": "116",
   "optional_host_permissions": [
-    "https://www.amazon.com/*",
-    "https://classifieds.ksl.com/*",
-    "https://www.facebook.com/*",
-    "https://*.craigslist.org/*",
-    "https://www.ebay.com/*",
-    "https://www.craigslist.org/*",
-    "https://craigslist.org/*"
+    "https://www.amazon.com/*"
   ],
   "side_panel": {
     "default_path": "popup.html"
