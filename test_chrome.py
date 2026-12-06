@@ -1,10 +1,21 @@
 """Smoke-test the packaged extension using real Chromium extension APIs."""
 import json
 import tempfile
+from time import monotonic
 from pathlib import Path
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def wait_for_extension_state(page, predicate):
+    """Poll using direct evaluation to preserve the packaged extension's CSP."""
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        if page.evaluate(predicate):
+            return
+        page.wait_for_timeout(25)
+    raise AssertionError(f"Timed out waiting for extension state: {predicate}")
 
 root = Path(__file__).resolve().parent
 version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["version"]
@@ -21,14 +32,26 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
         try:
             worker = browser.service_workers[0] if browser.service_workers else browser.wait_for_event("serviceworker")
             assert worker.evaluate("chrome.runtime.getManifest().version") == version
+            worker.evaluate("""() => chrome.storage.local.set({records: [
+                {id:'valid', source:'Valid saved product', title:'Fixture', price:9, total:9,
+                 url:'https://amazon.com/dp/B0CNY1YVDD?tracking=example#test'},
+                {id:'invalid', source:'Invalid saved destination', title:'Fixture', price:9, total:9,
+                 url:'https://www.amazon.com.example.com/dp/B0CNY1YVDD'},
+            ]})""")
             page = browser.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
             page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html")
             expect(page.locator("#status")).to_contain_text("Enter a product manually")
+            expect(page.get_by_role("link", name="Valid saved product")).to_have_attribute(
+                "href", "https://www.amazon.com/dp/B0CNY1YVDD"
+            )
+            expect(page.get_by_text("Invalid saved destination")).to_be_visible()
+            expect(page.get_by_role("link", name="Invalid saved destination")).to_have_count(0)
             expect(page.locator("#collectStatus")).to_contain_text("unavailable in this build")
             expect(page.locator("#collect")).to_be_disabled()
             expect(page.locator("#collectCurrent")).to_be_disabled()
+            assert page.locator("#imageMatch").locator("..").evaluate("(label) => label.hidden")
             expect(page.locator("#all")).to_be_disabled()
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
             page.locator("#query").fill("Fixture headphones")
@@ -41,7 +64,8 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             selected = page.locator("#marketplaces")
             selected.get_by_role("checkbox", name="eBay", exact=True).uncheck()
             expect(page.locator("#sites").get_by_role("link", name="eBay", exact=False)).to_have_count(0)
-            page.wait_for_function(
+            wait_for_extension_state(
+                page,
                 """async () => {
                     const saved = await chrome.storage.local.get(['drafts', 'selectedMarkets']);
                     return saved.drafts?.manual?.query === 'Fixture headphones'
@@ -59,6 +83,74 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
                 link.click()
             opened.value.wait_for_url(expected_url)
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
+            other_panel = browser.new_page()
+            other_panel.goto(page.url)
+            expect(other_panel.locator("#query")).to_have_value("Fixture headphones")
+            worker.evaluate("() => chrome.storage.local.set({legacyData: 'fixture'})")
+            page.once("dialog", lambda dialog: dialog.dismiss())
+            clear = page.get_by_role("button", name="Clear all local data")
+            clear.click()
+            assert worker.evaluate("async () => (await chrome.storage.local.get('legacyData')).legacyData") == "fixture"
+            page.evaluate("""() => {
+                const remove = chrome.storage.local.remove.bind(chrome.storage.local);
+                chrome.storage.local.remove = async keys => {
+                    chrome.storage.local.remove = remove;
+                    await new Promise(resolve => { window.finishReset = resolve; });
+                    return remove(keys);
+                };
+            }""")
+            page.once("dialog", lambda dialog: dialog.accept())
+            clear.click()
+            wait_for_extension_state(page, "() => typeof window.finishReset === 'function'")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return Boolean(saved.resetGeneration) && saved.legacyData === 'fixture';
+            }""")
+            opening_panel = browser.new_page()
+            opening_panel.goto(page.url)
+            wait_for_extension_state(opening_panel, """async () => (await navigator.locks.query()).pending
+                .some(lock => lock.name === 'second-hand-scout-storage')""")
+            expect(opening_panel.locator("#status")).to_contain_text("Reading current page")
+            page.evaluate("window.finishReset()")
+            expect(page.locator("#status")).to_contain_text("Local data cleared")
+            expect(other_panel.locator("#status")).to_contain_text("Local data cleared")
+            assert page.locator("main > [hidden]").evaluate_all(
+                "elements => elements.length > 0 && elements.every(element => getComputedStyle(element).display === 'none')"
+            )
+            page.keyboard.press("Tab")
+            assert page.evaluate("!document.activeElement.closest('main > [hidden]')")
+            await_stale_write = "() => writeLocal({records:[{title:'Stale panel write'}]})"
+            other_panel.evaluate(await_stale_write)
+            expect(opening_panel.locator("#query")).to_have_value("")
+            expect(opening_panel.locator("#records .record")).to_have_count(0)
+            expect(opening_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
+            opening_panel.locator("#query").fill("Fresh draft")
+            wait_for_extension_state(opening_panel, """async () => {
+                const saved = await chrome.storage.local.get(null);
+                return saved.drafts?.manual?.query === 'Fresh draft' && !('legacyData' in saved) && !('records' in saved);
+            }""")
+            other_panel.reload()
+            expect(other_panel.locator("#query")).to_have_value("Fresh draft")
+            expect(other_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
+            other_panel.evaluate("() => { chrome.storage.local.remove = async () => { throw Error('Fixture interrupted reset'); }; }")
+            other_panel.once("dialog", lambda dialog: dialog.accept())
+            other_panel.get_by_role("button", name="Clear all local data").click()
+            expect(other_panel.locator("#status")).to_contain_text("Could not finish clearing")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return saved.resetPending === true && saved.drafts?.manual?.query === 'Fresh draft';
+            }""")
+            expect(opening_panel.locator("#status")).to_contain_text("Local data reset started")
+            opening_panel.evaluate("() => writeLocal({records:[{title:'Late writer'}]})")
+            recovery_panel = browser.new_page()
+            recovery_panel.goto(page.url)
+            expect(recovery_panel.locator("#status")).to_contain_text("Enter a product manually")
+            expect(recovery_panel.locator("#query")).to_have_value("")
+            expect(opening_panel.locator("#status")).to_contain_text("Local data cleared")
+            assert worker.evaluate("""async () => {
+                const saved = await chrome.storage.local.get(null);
+                return !saved.resetPending && !saved.records && !saved.drafts?.manual?.query;
+            }""")
             assert not errors, errors
         finally:
             browser.close()

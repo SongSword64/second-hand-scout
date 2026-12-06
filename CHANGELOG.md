@@ -1,6 +1,13 @@
 # Changelog
 
 ## Unreleased
+- Resume interrupted local-data deletion before restoring any saved state.
+- Stop passive listing thumbnail loads and restrict optional visual matching to approved image origins.
+- Prevent panels opening during a local reset from restoring deleted data, and support legacy HTTPS Amazon product links in saved comparisons.
+- Restrict automated marketplace requests to the selected adapter's search endpoints, request only the needed hosts, and stop on redirects.
+- Add a confirmed reset for all extension data stored in the current Chrome profile.
+- Check the active tab and document before reading an Amazon product.
+- Validate saved product and marketplace listing links before making them clickable.
 - Keep manually opened marketplace search links available independently of automated retrieval. Marketplace selections filter both.
 - Gate marketplace links and collection on packaged authorization and user selection. Stop in-flight comparisons when the selection changes.
 - Pin CI actions, verify checkout against the event commit, and smoke-test the runtime ZIP in isolated Chromium.
