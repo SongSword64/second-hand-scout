@@ -49,6 +49,8 @@ Check the active tab URL before injection and the actual document URL before any
 
 Test a full local-data reset with two panels open in one isolated profile. Serialize writes and reset across panels, and reject writes from panels initialized before the reset. Verify that cancelled resets preserve data, successful resets remove legacy keys, and a stale writer cannot restore deleted data.
 
+Validate automated search destinations before fetching. Use manual redirect handling where the destination requires explicit approval, and test that the redirect response body is never read. Document canonical endpoints for authorized integrations that redirect. Keep user-clicked links available for ordinary browser navigation.
+
 ## Delivery pipeline
 1. Intake: intent, resources, constraints, acceptance criteria; single purpose and data flow.
 2. Design: review API compatibility, permissions, storage, threat model, accessibility, marketplace or other third-party terms.
