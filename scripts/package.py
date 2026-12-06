@@ -15,15 +15,17 @@ if len(sys.argv) > 1:
     assert sys.argv[1] == "v" + version, "Tag and manifest version differ"
 runtime = ["manifest.json", "background.js", "collect.js", "core.js", "extract.js",
            "geo.js", "popup.html", "popup.js", "style.css"]
-runtime += [str(p.relative_to(root)) for p in sorted((root / "icons").glob("*.png"))]
+runtime += [p.relative_to(root).as_posix() for p in sorted((root / "icons").glob("*.png"))]
 # Data attribution is required in the distributed package.
-runtime += ["DATA-NOTICE.txt"]
+runtime += ["DATA-NOTICE.txt", "icons/scout.svg"]
 required = [manifest["background"]["service_worker"], manifest["side_panel"]["default_path"]]
 required += list(manifest["icons"].values()) + list(manifest["action"]["default_icon"].values())
 assert set(required) <= set(runtime)
 html = (root / manifest["side_panel"]["default_path"]).read_text(encoding="utf-8")
-for src in re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', html):
-    assert src in runtime, f"Unpackaged script: {src}"
+for src in re.findall(r'<(?:script|img)\b[^>]*\bsrc="([^"]+)"', html):
+    assert src in runtime, f"Unpackaged asset: {src}"
+for href in re.findall(r'<link\b[^>]*\bhref="([^"]+)"', html):
+    assert href in runtime, f"Unpackaged stylesheet: {href}"
 out = root / "dist"
 out.mkdir(exist_ok=True)
 archive = out / f"second-hand-scout-v{version}.zip"

@@ -2,6 +2,10 @@
 
 Product: SecondHandScout. Version: 0.9.0. Single purpose: help shoppers compare an Amazon product with secondhand listings and estimated acquisition costs. Category candidate: Shopping. Short description: Find it used before you buy it new. Compare Amazon products with secondhand marketplaces.
 
+The packaged Chromium smoke covers extension initialization and local draft persistence in a clean profile. Live marketplace access and release authorization require separate evidence.
+
+The marketplace authorization list is empty in this build. Selected marketplaces can still show manually opened search links, including the eBay sold search. Opening a link sends the search criteria to that marketplace through normal browser navigation and does not request extension host access. Marketplace permission prompts, automated collection, cached listing results and the in-extension eBay sold sample require both packaged authorization and local user selection. Automated retrieval and matching are exercised with synthetic responses. A release that meets the automatic retrieval requirement needs documented access for at least one adapter.
+
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
@@ -35,3 +39,11 @@ Privacy policy URL: pending reviewed and published policy. Dashboard Limited Use
 - [ ] Review current store policies and package; submit manually, no automatic store upload.
 
 Official references: https://developer.chrome.com/docs/extensions/ai/build-with-ai ; https://developer.chrome.com/docs/webstore/program-policies/policies ; https://developer.chrome.com/docs/webstore/cws-dashboard-privacy .
+
+## Readiness review — 2026-12-05 (proposed changes, not yet merged)
+- Direct fetch now omits credentials and referrer; this does not authorize collection or guarantee authenticated results. Remote thumbnails and user-opened pages have separate network behavior. Fixture asserts direct fetch options; CI and live browser verification outstanding.
+- Runtime ZIP packaging now includes icons/scout.svg and checks local script/image/stylesheet references. Build and clean install remain unverified.
+- Meta states unauthorized automation violates its terms: https://about.fb.com/news/2021/04/how-we-combat-scraping/ . Craigslist explicitly restricts copying/collection and aggregation: https://www.craigslist.org/about/terms.of.use/en . eBay requires express permission for automated access: https://www.ebay.com/help/policies/member-behaviour-policies/user-agreement?id=4259 . KSL Classifieds terms: https://www.ksl.com/article/50077580/ksl-classifieds-terms-of-use ; general terms still require review. No source authorization established; user-opened collection is not inherently exempt.
+- Release gate: before submission, document authorization for each automated adapter or disable both direct and rendered-page extraction for that source. Preserve manually opened search links and notebook as a possible reduced-scope release; review Amazon extraction separately. Do not represent this build as submission-ready.
+- Initial CI checkout failed before testing (run 47566838375); exact Git revision must be independently retrievable. No unverified fallback checkout.
+- Next security work: validate persisted/candidate URLs before display, restrict network destinations and redirects, minimize permissions, implement complete local reset with concurrent-write tests, verify no unrelated page reads and audit image requests. Draft privacy policy after scope decision; owner approves disclosure and release.
