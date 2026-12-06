@@ -10,6 +10,7 @@ import signal
 import subprocess
 import sys
 import threading
+import tempfile
 import time
 import uuid
 
@@ -231,8 +232,20 @@ def supervise(ledger_path, task_id, controller, root, worktrees, cancel_file, pr
     finally:
         # An unexpected launch/control error keeps the reservation quarantined.
         if start is not None:
-            change("worker-result", time.monotonic() + 2, task=task_id, actor=worker,
-                   status=status, exit_code=code, elapsed_seconds=time.monotonic() - start, branch=branch)
+            terminal = {"task": task_id, "actor": worker, "status": status, "exit_code": code,
+                        "elapsed_seconds": time.monotonic() - start, "branch": branch}
+            try:
+                change("worker-result", time.monotonic() + 2, **terminal)
+            except (OSError, ValueError):
+                pending = ledger_path.with_name(f"{ledger_path.name}.{worker}.pending.json")
+                with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=ledger_path.parent,
+                                                 delete=False) as stream:
+                    json.dump({"version": ledger["version"], "action": "worker-result", **terminal}, stream)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                os.replace(stream.name, pending)
+                print(f"Worker result pending ledger recovery: {pending}", file=sys.stderr)
+                raise
     return {"status": status, "exit_code": code, "worktree": str(path), "branch": branch}
 
 

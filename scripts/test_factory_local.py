@@ -3,6 +3,8 @@ import json
 import os
 import signal
 import subprocess
+from contextlib import redirect_stderr
+from io import StringIO
 from pathlib import Path
 import sys
 import tempfile
@@ -166,6 +168,36 @@ class LocalTests(unittest.TestCase):
                 saved = json.loads(ledger.read_text(encoding="utf-8"))
                 self.assertEqual(saved["tasks"][0]["worker_result"]["status"], expected)
                 self.assertEqual(saved["tasks"][0]["state"], "stale")
+
+    def test_terminal_result_can_be_replayed_after_ledger_write_failure(self):
+        task = {"id": "task", "issue": 50, "scope": ["a"], "state": "ready",
+                "approval_required": False, "approval": {"actor": "owner"}, "execution_seconds": 2}
+        mission = {"version": 0, "controller": "owner", "remaining_attempts": 1,
+                   "lease_seconds": 15, "repo": "owner/repo", "tasks": [task]}
+        observer = lambda *_: {"repo": "owner/repo", "branch": "main", "observed_at": time.time(),
+                                "revision": "fixture", "issues": {"50": "open"}}
+
+        def mutate(path, command):
+            if command["action"] == "worker-result":
+                raise OSError("ledger write failed")
+            return apply(path, command, observer=observer)
+
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            ledger = root / "ledger.json"
+            ledger.write_text(json.dumps(mission), encoding="utf-8")
+            with patch("factory_local.git", return_value="https://github.com/owner/repo"), redirect_stderr(StringIO()):
+                with self.assertRaisesRegex(OSError, "ledger write failed"):
+                    supervise(ledger, "task", "owner", root, root / "trees", root / "cancel",
+                              "fixture", command_factory=lambda: ["fixture"],
+                              process_runner=lambda *args: ("completed", 0),
+                              setup_runner=lambda *args: ("completed", 0), mutate=mutate)
+            pending, = root.glob("ledger.json.*.pending.json")
+            result = json.loads(pending.read_text(encoding="utf-8"))
+            self.assertEqual(result["status"], "completed")
+            saved = apply(ledger, result)
+            self.assertEqual(saved["tasks"][0]["state"], "stale")
+            self.assertEqual(saved["resources"][0]["elapsed_seconds"], result["elapsed_seconds"])
 
 if __name__ == "__main__":
     unittest.main()
