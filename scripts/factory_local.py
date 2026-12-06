@@ -68,58 +68,56 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
         argv = [sys.executable, "-I", "-c", gate, *argv]
         payload = b"1" + payload
 
-    child = None
-    job = None
-    try:
-        with defer_interrupts() as interrupted:
-            child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL, start_new_session=not windows)
-        if interrupted:
-            raise TerminationRequested()
-        if windows:
-            job = Job(child)
+    with defer_interrupts() as interrupted:
+        child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=not windows)
+        job = None
         try:
-            child.stdin.write(payload)
-            child.stdin.close()
-        except BrokenPipeError:
-            pass
-
-        next_heartbeat = time.monotonic()
-        while True:
-            now = time.monotonic()
-            result = child.poll()
-            if result is not None:
-                return ("completed" if result == 0 else "failed"), result
-            if cancelled():
-                return "cancelled", None
-            if now >= deadline:
-                return "timed-out", None
-            if heartbeat is not None and now >= next_heartbeat:
-                heartbeat()
-                next_heartbeat = now + interval
-            time.sleep(min(0.1, max(0, deadline - time.monotonic())))
-    finally:
-        if child is not None:
-            with defer_interrupts() as cleanup_interrupted:
-                try:
-                    if job is not None:
-                        job.stop()
-                    elif windows:
-                        # Assignment failed and the worker never received its gate.
-                        child.kill()
-                    else:
-                        try:
-                            os.killpg(child.pid, signal.SIGKILL)
-                        except ProcessLookupError:
-                            pass
-                finally:
-                    try:
-                        child.stdin.close()
-                    except BrokenPipeError:
-                        pass
-                    child.wait(timeout=5)
-            if cleanup_interrupted:
+            if interrupted:
                 raise TerminationRequested()
+            if windows:
+                job = Job(child)
+            try:
+                child.stdin.write(payload)
+                child.stdin.close()
+            except BrokenPipeError:
+                pass
+
+            next_heartbeat = time.monotonic()
+            while not interrupted:
+                now = time.monotonic()
+                result = child.poll()
+                if result is not None:
+                    return ("completed" if result == 0 else "failed"), result
+                if cancelled():
+                    return "cancelled", None
+                if now >= deadline:
+                    return "timed-out", None
+                if heartbeat is not None and now >= next_heartbeat:
+                    heartbeat()
+                    next_heartbeat = now + interval
+                time.sleep(min(0.1, max(0, deadline - time.monotonic())))
+        finally:
+            try:
+                if job is not None:
+                    job.stop()
+                elif windows:
+                    # Assignment failed and the worker never received its gate.
+                    child.kill()
+                else:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            finally:
+                try:
+                    child.stdin.close()
+                except BrokenPipeError:
+                    pass
+                child.wait(timeout=5)
+            if interrupted:
+                raise TerminationRequested()
+
 
 
 def codex_command():
