@@ -2,6 +2,7 @@
 import argparse
 import copy
 import json
+import math
 import os
 import tempfile
 import time
@@ -11,6 +12,10 @@ from factory_proposals import rank, intervention
 from factory_reconcile import gh
 from factory_github import ci, pages, reviews
 from factory_review import acceptance, disposition, pending
+
+class VersionConflict(ValueError):
+    pass
+
 
 def observe(repo, branch, tasks):
     started=time.time()
@@ -163,6 +168,21 @@ def step(m, command, now, observation=None):
         for key in ("resources","interventions","lessons"):
             m.setdefault(key,[]).extend(command.get(key,[]))
         m["intervention_summary"]=intervention(m["interventions"])
+    elif action == "worker-result":
+        task = next(task for task in m["tasks"] if task["id"] == command["task"])
+        if task["state"] not in ("executing", "stale") or task["owner"] != command["actor"]:
+            raise ValueError("result must come from the claimed worker")
+        if "worker_result" in task:
+            raise ValueError("worker already reported a terminal result")
+        status = command["status"]
+        elapsed = command["elapsed_seconds"]
+        if (status not in ("completed", "cancelled", "timed-out", "failed", "escalated")
+                or type(elapsed) not in (int, float) or not math.isfinite(elapsed) or elapsed < 0):
+            raise ValueError("invalid worker result")
+        task["worker_result"] = {"status": status, "exit_code": command["exit_code"],
+                                 "branch": command["branch"], "at": now}
+        task["state"] = "stale"
+        m.setdefault("resources", []).append({"task": task["id"], "elapsed_seconds": elapsed})
     elif action in ("claim","heartbeat","submit","accept","stale","requeue"):
         if action=="claim":
             if not observation: raise ValueError("fresh observation required")
@@ -186,6 +206,8 @@ def step(m, command, now, observation=None):
             if any(e["result"]=="fail" and e["revision"]==t.get("candidate_revision") for e in t["evidence"]):
                 raise ValueError("unresolved failed evidence")
         transition(m,action,command["task"],command["actor"],now,command.get("evidence"))
+        if action == "claim":
+            next(task for task in m["tasks"] if task["id"] == command["task"]).pop("worker_result", None)
     else: raise ValueError("unknown action")
     m.setdefault("controller_events",[]).append({"action":action,"at":now})
     return m
@@ -198,7 +220,7 @@ def apply(path, command, observer=observe):
     tmp=None
     try:
         m=json.loads(path.read_text(encoding="utf-8"))
-        if m.get("version",0)!=command["version"]: raise ValueError("version conflict")
+        if m.get("version",0)!=command["version"]: raise VersionConflict("version conflict")
         observation=observer(m["repo"],m.get("branch","main"),m["tasks"]) if command["action"] in ("plan","claim","dispose","backlog","accept") else None
         m=step(m,command,time.time(),observation)
         m["version"]=command["version"]+1
