@@ -1,6 +1,7 @@
 """Local fixture workers exercise real process supervision without model calls."""
 import json
 import os
+import signal
 import subprocess
 from pathlib import Path
 import sys
@@ -9,7 +10,7 @@ import time
 import unittest
 from unittest.mock import MagicMock, Mock, patch
 
-from factory_local import authorization, request_termination, run_process, supervise
+from factory_local import TerminationRequested, authorization, request_termination, run_process, supervise
 from factory_controller import VersionConflict, apply, step
 
 
@@ -42,6 +43,23 @@ class LocalTests(unittest.TestCase):
                 run_process(["fixture"], Path.cwd(), None, time.monotonic() + 3, 0, None, lambda: False)
         process.wait.assert_called_once_with(timeout=5)
         process.__exit__.assert_not_called()
+
+    def test_interrupt_during_launch_keeps_child_handle_for_cleanup(self):
+        process = MagicMock()
+
+        def interrupted_launch(*args, **kwargs):
+            signal.raise_signal(signal.SIGINT)
+            return process
+
+        end_group = "factory_local.os.killpg" if os.name == "posix" else "factory_windows_job.Job"
+        with patch("factory_local.subprocess.Popen", side_effect=interrupted_launch), patch(end_group) as stop:
+            with self.assertRaises(TerminationRequested):
+                run_process(["fixture"], Path.cwd(), None, time.monotonic() + 3, 0, None, lambda: False)
+        if os.name == "posix":
+            stop.assert_called_once_with(process.pid, signal.SIGKILL)
+        else:
+            process.kill.assert_called_once()
+        process.wait.assert_called_once_with(timeout=5)
 
     def test_authorization_ownership_accounting_and_quarantine(self):
         task = {"id": "task", "state": "ready", "scope": ["scripts"], "approval_required": True}

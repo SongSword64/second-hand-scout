@@ -1,5 +1,6 @@
 """One manually supervised, read-only Codex invocation in an isolated worktree."""
 import argparse
+from contextlib import contextmanager
 import json
 import math
 import os
@@ -8,6 +9,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import threading
 import time
 import uuid
 
@@ -36,6 +38,21 @@ def authorization(ledger, task_id, controller):
     return task
 
 
+@contextmanager
+def defer_launch_signals():
+    received = []
+    handlers = {}
+    if threading.current_thread() is threading.main_thread():
+        signals = (signal.SIGINT, signal.SIGTERM) if os.name == "posix" else (signal.SIGINT,)
+        for signum in signals:
+            handlers[signum] = signal.signal(signum, lambda *args: received.append(True))
+    try:
+        yield received
+    finally:
+        for signum, original in handlers.items():
+            signal.signal(signum, original)
+
+
 def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
     windows = os.name == "nt"
     payload = prompt.encode("utf-8") if prompt is not None else b""
@@ -50,10 +67,14 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
         argv = [sys.executable, "-I", "-c", gate, *argv]
         payload = b"1" + payload
 
-    child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL, start_new_session=not windows)
+    child = None
     job = None
     try:
+        with defer_launch_signals() as interrupted:
+            child = subprocess.Popen(argv, cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL,
+                                     stderr=subprocess.DEVNULL, start_new_session=not windows)
+        if interrupted:
+            raise TerminationRequested()
         if windows:
             job = Job(child)
         try:
@@ -77,23 +98,24 @@ def run_process(argv, cwd, prompt, deadline, interval, heartbeat, cancelled):
                 next_heartbeat = now + interval
             time.sleep(min(0.1, max(0, deadline - time.monotonic())))
     finally:
-        try:
-            if job is not None:
-                job.stop()
-            elif windows:
-                # Assignment failed and the worker never received its gate.
-                child.kill()
-            else:
-                try:
-                    os.killpg(child.pid, signal.SIGKILL)
-                except ProcessLookupError:
-                    pass
-        finally:
+        if child is not None:
             try:
-                child.stdin.close()
-            except BrokenPipeError:
-                pass
-            child.wait(timeout=5)
+                if job is not None:
+                    job.stop()
+                elif windows:
+                    # Assignment failed and the worker never received its gate.
+                    child.kill()
+                else:
+                    try:
+                        os.killpg(child.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+            finally:
+                try:
+                    child.stdin.close()
+                except BrokenPipeError:
+                    pass
+                child.wait(timeout=5)
 
 
 def codex_command():
