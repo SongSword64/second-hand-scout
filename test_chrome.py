@@ -1,10 +1,21 @@
 """Smoke-test the packaged extension using real Chromium extension APIs."""
 import json
 import tempfile
+from time import monotonic
 from pathlib import Path
 from zipfile import ZipFile
 
 from playwright.sync_api import expect, sync_playwright
+
+
+def wait_for_extension_state(page, predicate):
+    """Poll using direct evaluation to preserve the packaged extension's CSP."""
+    deadline = monotonic() + 10
+    while monotonic() < deadline:
+        if page.evaluate(predicate):
+            return
+        page.wait_for_timeout(25)
+    raise AssertionError(f"Timed out waiting for extension state: {predicate}")
 
 root = Path(__file__).resolve().parent
 version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["version"]
@@ -52,7 +63,8 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             selected = page.locator("#marketplaces")
             selected.get_by_role("checkbox", name="eBay", exact=True).uncheck()
             expect(page.locator("#sites").get_by_role("link", name="eBay", exact=False)).to_have_count(0)
-            page.wait_for_function(
+            wait_for_extension_state(
+                page,
                 """async () => {
                     const saved = await chrome.storage.local.get(['drafts', 'selectedMarkets']);
                     return saved.drafts?.manual?.query === 'Fixture headphones'
@@ -87,14 +99,14 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             }""")
             page.once("dialog", lambda dialog: dialog.accept())
             clear.click()
-            page.wait_for_function("typeof window.finishReset === 'function'")
+            wait_for_extension_state(page, "() => typeof window.finishReset === 'function'")
             assert worker.evaluate("""async () => {
                 const saved = await chrome.storage.local.get(null);
                 return Boolean(saved.resetGeneration) && saved.legacyData === 'fixture';
             }""")
             opening_panel = browser.new_page()
             opening_panel.goto(page.url)
-            opening_panel.wait_for_function("""async () => (await navigator.locks.query()).pending
+            wait_for_extension_state(opening_panel, """async () => (await navigator.locks.query()).pending
                 .some(lock => lock.name === 'second-hand-scout-storage')""")
             expect(opening_panel.locator("#status")).to_contain_text("Reading current page")
             page.evaluate("window.finishReset()")
@@ -111,7 +123,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             expect(opening_panel.locator("#records .record")).to_have_count(0)
             expect(opening_panel.locator("#marketplaces").get_by_role("checkbox", name="eBay")).to_be_checked()
             opening_panel.locator("#query").fill("Fresh draft")
-            opening_panel.wait_for_function("""async () => {
+            wait_for_extension_state(opening_panel, """async () => {
                 const saved = await chrome.storage.local.get(null);
                 return saved.drafts?.manual?.query === 'Fresh draft' && !('legacyData' in saved) && !('records' in saved);
             }""")
