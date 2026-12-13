@@ -99,7 +99,9 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             assert page.locator("#imageMatch").locator("..").evaluate("(label) => label.hidden")
             expect(page.locator("#all")).to_be_disabled()
             assert page.evaluate("async () => (await chrome.permissions.getAll()).origins.length") == 0
+            page.get_by_role("button", name="Start manual search (no Amazon access needed)").click()
             page.locator("#query").fill("Fixture headphones")
+            page.locator("#referencePrice").fill("125")
             page.get_by_role("textbox", name="ZIP code").fill("84003")
             page.get_by_role("textbox", name="Marketplace region (advanced)").fill("saltlakecity")
             expect(page.locator("#sites").get_by_role("link")).to_have_count(5)
@@ -120,6 +122,7 @@ with tempfile.TemporaryDirectory(prefix="second-hand-scout-") as directory:
             check_worker_restart(browser, page, worker.url)
             page.reload()
             expect(page.locator("#query")).to_have_value("Fixture headphones")
+            expect(page.locator("#referencePrice")).to_have_value("125")
             expect(selected.get_by_role("checkbox", name="eBay", exact=True)).not_to_be_checked()
             expect(page.locator("#sites").get_by_role("link")).to_have_count(3)
             assert len(browser.pages) == 2
