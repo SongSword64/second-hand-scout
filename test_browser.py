@@ -314,8 +314,14 @@ with sync_playwright() as p:
  }""")
  navigation.set_content(html)
  first_variant = navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Blue')
+ assert navigation.locator('#searchMode input:checked').count()==1
+ assert navigation.locator('#broad').is_checked()
+ navigation.locator('#comparable').check()
+ assert navigation.locator('#comparable').is_checked()
  first_variant.uncheck()
  navigation.locator('#query').fill('First product draft')
+ assert navigation.locator('#manual').is_checked()
+ assert navigation.locator('#searchMode input:checked').count()==1
  navigation.evaluate("window.navigateProduct('B0GZ3FK1SW')")
  navigation.wait_for_function("document.getElementById('identity').textContent.includes('B0GZ3FK1SW')")
  assert navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Red').is_checked()
