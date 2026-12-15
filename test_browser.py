@@ -465,6 +465,49 @@ with sync_playwright() as p:
              saved.drafts?.manual?.query === 'Keep manual after stale query';
      }"""), change
      delayed.close()
+ # Startup extraction must not commit an older product after navigation was observed.
+ for change in ('asin', 'tab'):
+     boot = b.new_page()
+     boot.on('pageerror',lambda e:errors.append(str(e)))
+     boot.evaluate(mock_environment)
+     boot.evaluate("""() => {
+         const query = chrome.tabs.query;
+         const extract = chrome.scripting.executeScript;
+         chrome.scripting.executeScript = async options => {
+             const result = await extract(options);
+             chrome.tabs.query = async args => {
+                 const snapshot = await query(args);
+                 chrome.tabs.query = query;
+                 return new Promise(resolve => {
+                     window.finishStartupQuery = () => resolve(snapshot);
+                 });
+             };
+             return result;
+         };
+         return chrome.storage.local.set({settings:{autoCompare:true}});
+     }""")
+     boot.set_content(html)
+     boot.wait_for_function("typeof window.finishStartupQuery === 'function' && activeSnapshotInitialized")
+     boot.evaluate("""async change => {
+         chrome.tabs.query = async () => [{
+             id:change === 'tab' ? 2 : 1,
+             url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+         }];
+         // Prevent subsequent automatic reads from disguising the startup result.
+         chrome.permissions.contains = async () => false;
+         await refreshActive();
+         window.finishStartupQuery();
+     }""", change)
+     boot.wait_for_function("""async () => {
+         const saved = await chrome.storage.local.get();
+         return ready && saved.lastKey === 'manual';
+     }""")
+     assert boot.evaluate("key === 'manual' && current === null && !sourceIsActive"), change
+     assert boot.evaluate("""async () => {
+         const saved = await chrome.storage.local.get();
+         return !saved.drafts?.B0CNY1YVDD && window.__requests.length === 0;
+     }"""), change
+     boot.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
