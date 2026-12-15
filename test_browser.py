@@ -290,6 +290,88 @@ with sync_playwright() as p:
      assert pending.evaluate('window.__requests')==[]
      assert pending.evaluate('window.__tabs')==0
      pending.close()
+ # Hold async operations open deliberately: user intent must win over stale work.
+ startup = b.new_page()
+ startup.on('pageerror',lambda e:errors.append(str(e)))
+ startup.evaluate(mock_environment)
+ startup.evaluate("""() => {
+     const original = chrome.scripting.executeScript;
+     chrome.scripting.executeScript = async options => {
+         const result = await original(options);
+         return new Promise(resolve => {window.finishStartup = () => resolve(result);});
+     };
+ }""")
+ startup.set_content(html)
+ startup.wait_for_function("typeof window.finishStartup === 'function'")
+ startup.locator('#referencePrice').fill('125')
+ startup.locator('#query').fill('Manual startup query')
+ startup.locator('#price').fill('45')
+ startup.locator('#extra').fill('5')
+ startup.locator('#source').fill('Fixture source')
+ startup.wait_for_function("ready && key === 'manual'")
+ startup.evaluate("window.finishStartup()")
+ startup.wait_for_function("""async () => {
+     const saved = await chrome.storage.local.get();
+     const draft = saved.drafts?.manual;
+     return saved.manualMode && draft?.query === 'Manual startup query'
+         && draft.referencePrice === '125' && draft.price === '45'
+         && draft.extra === '5' && draft.source === 'Fixture source';
+ }""")
+ assert startup.locator('#referencePrice').input_value() == '125'
+ assert startup.evaluate("key === 'manual' && current === null && window.__permissionRequests.length === 0")
+ startup.close()
+
+ switch = b.new_page()
+ switch.on('pageerror',lambda e:errors.append(str(e)))
+ switch.evaluate(mock_environment)
+ switch.set_content(html)
+ switch.wait_for_function("ready && key === 'B0CNY1YVDD'")
+ switch.locator('#query').fill('Keep Amazon query')
+ switch.wait_for_function("async () => (await chrome.storage.local.get()).drafts?.B0CNY1YVDD?.query === 'Keep Amazon query'")
+ switch.evaluate("""() => {
+     const original = chrome.storage.local.set;
+     chrome.storage.local.set = async values => {
+         chrome.storage.local.set = original;
+         await new Promise(resolve => {window.finishSave = resolve;});
+         return original(values);
+     };
+ }""")
+ switch.locator('#manualSearch').click()
+ switch.wait_for_function("typeof window.finishSave === 'function'")
+ assert switch.evaluate("key === 'manual' && current === null")
+ switch.locator('#query').fill('Keep manual query')
+ switch.locator('#referencePrice').fill('175')
+ switch.evaluate("window.finishSave()")
+ switch.wait_for_function("""async () => {
+     const saved = await chrome.storage.local.get();
+     return saved.lastKey === 'manual' && saved.manualMode
+       && saved.drafts?.manual?.query === 'Keep manual query'
+       && saved.drafts.manual.referencePrice === '175'
+       && saved.drafts?.B0CNY1YVDD?.query === 'Keep Amazon query';
+ }""")
+ assert switch.locator('#query').input_value() == 'Keep manual query'
+ switch.close()
+
+ for granted in (True, False):
+     stale = b.new_page()
+     stale.on('pageerror',lambda e:errors.append(str(e)))
+     stale.evaluate(mock_environment)
+     stale.set_content(html)
+     stale.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+     stale.evaluate("""() => {
+         chrome.permissions.request = () => new Promise(resolve => {window.finishAccess = resolve;});
+         window.beforeImport = window.__extractCalls;
+         void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+     }""")
+     stale.wait_for_function("typeof window.finishAccess === 'function'")
+     stale.locator('#manualSearch').click()
+     stale.locator('#query').fill('Manual wins')
+     stale.evaluate("granted => window.finishAccess(granted)", granted)
+     stale.wait_for_function("window.importFinished")
+     assert stale.evaluate("key === 'manual' && manualMode && current === null && window.__extractCalls === window.beforeImport")
+     assert stale.locator('#query').input_value() == 'Manual wins'
+     assert 'Amazon access is optional' in stale.locator('#status').inner_text()
+     stale.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
