@@ -420,6 +420,51 @@ with sync_playwright() as p:
                  saved.drafts?.manual?.query === 'Preserve manual draft';
          }"""), (stage,change)
          import_race.close()
+ # An older final query response cannot override navigation already observed in manual mode.
+ for change in ('asin', 'tab'):
+     delayed = b.new_page()
+     delayed.on('pageerror',lambda e:errors.append(str(e)))
+     delayed.evaluate(mock_environment)
+     delayed.set_content(html)
+     delayed.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+     delayed.evaluate("""async () => {
+         await document.getElementById('manualSearch').onclick();
+         const query = document.getElementById('query');
+         query.value = 'Keep manual after stale query';
+         query.dispatchEvent(new Event('input'));
+         await persist();
+         const original = chrome.tabs.query;
+         let calls = 0;
+         chrome.tabs.query = async options => {
+             const snapshot = await original(options);
+             if(++calls === 3){
+                 chrome.tabs.query = original;
+                 return new Promise(resolve => {
+                     window.finishOldQuery = () => resolve(snapshot);
+                 });
+             }
+             return snapshot;
+         };
+         void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+     }""")
+     delayed.wait_for_function("typeof window.finishOldQuery === 'function'")
+     delayed.evaluate("""async change => {
+         chrome.tabs.query = async () => [{
+             id:change === 'tab' ? 2 : 1,
+             url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+         }];
+         await refreshActive();
+         window.finishOldQuery();
+     }""", change)
+     delayed.wait_for_function("window.importFinished")
+     assert delayed.evaluate("key === 'manual' && manualMode && current === null"), change
+     assert delayed.locator('#query').input_value() == 'Keep manual after stale query'
+     assert delayed.evaluate("""async () => {
+         const saved = await chrome.storage.local.get();
+         return saved.lastKey === 'manual' && saved.manualMode &&
+             saved.drafts?.manual?.query === 'Keep manual after stale query';
+     }"""), change
+     delayed.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
