@@ -290,6 +290,224 @@ with sync_playwright() as p:
      assert pending.evaluate('window.__requests')==[]
      assert pending.evaluate('window.__tabs')==0
      pending.close()
+ # Hold async operations open deliberately: user intent must win over stale work.
+ startup = b.new_page()
+ startup.on('pageerror',lambda e:errors.append(str(e)))
+ startup.evaluate(mock_environment)
+ startup.evaluate("""() => {
+     const original = chrome.scripting.executeScript;
+     chrome.scripting.executeScript = async options => {
+         const result = await original(options);
+         return new Promise(resolve => {window.finishStartup = () => resolve(result);});
+     };
+ }""")
+ startup.set_content(html)
+ startup.wait_for_function("typeof window.finishStartup === 'function'")
+ startup.locator('#referencePrice').fill('125')
+ startup.locator('#query').fill('Manual startup query')
+ startup.locator('#price').fill('45')
+ startup.locator('#extra').fill('5')
+ startup.locator('#source').fill('Fixture source')
+ startup.wait_for_function("ready && key === 'manual'")
+ startup.evaluate("window.finishStartup()")
+ startup.wait_for_function("""async () => {
+     const saved = await chrome.storage.local.get();
+     const draft = saved.drafts?.manual;
+     return saved.manualMode && draft?.query === 'Manual startup query'
+         && draft.referencePrice === '125' && draft.price === '45'
+         && draft.extra === '5' && draft.source === 'Fixture source';
+ }""")
+ assert startup.locator('#referencePrice').input_value() == '125'
+ assert startup.evaluate("key === 'manual' && current === null && window.__permissionRequests.length === 0")
+ startup.close()
+
+ switch = b.new_page()
+ switch.on('pageerror',lambda e:errors.append(str(e)))
+ switch.evaluate(mock_environment)
+ switch.set_content(html)
+ switch.wait_for_function("ready && key === 'B0CNY1YVDD'")
+ switch.locator('#query').fill('Keep Amazon query')
+ switch.wait_for_function("async () => (await chrome.storage.local.get()).drafts?.B0CNY1YVDD?.query === 'Keep Amazon query'")
+ switch.evaluate("""() => {
+     const original = chrome.storage.local.set;
+     chrome.storage.local.set = async values => {
+         chrome.storage.local.set = original;
+         await new Promise(resolve => {window.finishSave = resolve;});
+         return original(values);
+     };
+ }""")
+ switch.locator('#manualSearch').click()
+ switch.wait_for_function("typeof window.finishSave === 'function'")
+ assert switch.evaluate("key === 'manual' && current === null")
+ switch.locator('#query').fill('Keep manual query')
+ switch.locator('#referencePrice').fill('175')
+ switch.evaluate("window.finishSave()")
+ switch.wait_for_function("""async () => {
+     const saved = await chrome.storage.local.get();
+     return saved.lastKey === 'manual' && saved.manualMode
+       && saved.drafts?.manual?.query === 'Keep manual query'
+       && saved.drafts.manual.referencePrice === '175'
+       && saved.drafts?.B0CNY1YVDD?.query === 'Keep Amazon query';
+ }""")
+ assert switch.locator('#query').input_value() == 'Keep manual query'
+ switch.close()
+
+ for granted in (True, False):
+     stale = b.new_page()
+     stale.on('pageerror',lambda e:errors.append(str(e)))
+     stale.evaluate(mock_environment)
+     stale.set_content(html)
+     stale.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+     stale.evaluate("""() => {
+         chrome.permissions.request = () => new Promise(resolve => {window.finishAccess = resolve;});
+         window.beforeImport = window.__extractCalls;
+         void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+     }""")
+     stale.wait_for_function("typeof window.finishAccess === 'function'")
+     stale.locator('#manualSearch').click()
+     stale.locator('#query').fill('Manual wins')
+     stale.evaluate("granted => window.finishAccess(granted)", granted)
+     stale.wait_for_function("window.importFinished")
+     assert stale.evaluate("key === 'manual' && manualMode && current === null && window.__extractCalls === window.beforeImport")
+     assert stale.locator('#query').input_value() == 'Manual wins'
+     assert 'Amazon access is optional' in stale.locator('#status').inner_text()
+     stale.close()
+ # Navigation during explicit import must not commit a product from a stale tab.
+ for stage in ('permission', 'save'):
+     for change in ('asin', 'tab'):
+         import_race = b.new_page()
+         import_race.on('pageerror',lambda e:errors.append(str(e)))
+         import_race.evaluate(mock_environment)
+         import_race.set_content(html)
+         import_race.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+         import_race.evaluate("""async () => {
+             await document.getElementById('manualSearch').onclick();
+             const query = document.getElementById('query');
+             query.value = 'Preserve manual draft';
+             query.dispatchEvent(new Event('input'));
+             await persist();
+         }""")
+         import_race.evaluate("""stage => {
+             const original = chrome.storage.local.set;
+             if(stage === 'save'){
+                 chrome.storage.local.set = async values => {
+                     chrome.storage.local.set = original;
+                     await new Promise(resolve => {window.finishImportWait = resolve;});
+                     return original(values);
+                 };
+             }else{
+                 chrome.permissions.request = () => new Promise(resolve => {
+                     window.finishImportWait = () => resolve(true);
+                 });
+             }
+             void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+         }""", stage)
+         import_race.wait_for_function("typeof window.finishImportWait === 'function'")
+         import_race.evaluate("""async change => {
+             chrome.tabs.query = async () => [{
+                 id:change === 'tab' ? 2 : 1,
+                 url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+             }];
+             await refreshActive();
+             window.finishImportWait();
+         }""", change)
+         import_race.wait_for_function("window.importFinished")
+         assert import_race.evaluate("key === 'manual' && manualMode && current === null"), (stage,change)
+         assert import_race.locator('#query').input_value() == 'Preserve manual draft'
+         assert import_race.evaluate("""async () => {
+             const saved = await chrome.storage.local.get();
+             return saved.lastKey === 'manual' && saved.manualMode &&
+                 saved.drafts?.manual?.query === 'Preserve manual draft';
+         }"""), (stage,change)
+         import_race.close()
+ # An older final query response cannot override navigation already observed in manual mode.
+ for change in ('asin', 'tab'):
+     delayed = b.new_page()
+     delayed.on('pageerror',lambda e:errors.append(str(e)))
+     delayed.evaluate(mock_environment)
+     delayed.set_content(html)
+     delayed.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+     delayed.evaluate("""async () => {
+         await document.getElementById('manualSearch').onclick();
+         const query = document.getElementById('query');
+         query.value = 'Keep manual after stale query';
+         query.dispatchEvent(new Event('input'));
+         await persist();
+         const original = chrome.tabs.query;
+         let calls = 0;
+         chrome.tabs.query = async options => {
+             const snapshot = await original(options);
+             if(++calls === 3){
+                 chrome.tabs.query = original;
+                 return new Promise(resolve => {
+                     window.finishOldQuery = () => resolve(snapshot);
+                 });
+             }
+             return snapshot;
+         };
+         void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+     }""")
+     delayed.wait_for_function("typeof window.finishOldQuery === 'function'")
+     delayed.evaluate("""async change => {
+         chrome.tabs.query = async () => [{
+             id:change === 'tab' ? 2 : 1,
+             url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+         }];
+         await refreshActive();
+         window.finishOldQuery();
+     }""", change)
+     delayed.wait_for_function("window.importFinished")
+     assert delayed.evaluate("key === 'manual' && manualMode && current === null"), change
+     assert delayed.locator('#query').input_value() == 'Keep manual after stale query'
+     assert delayed.evaluate("""async () => {
+         const saved = await chrome.storage.local.get();
+         return saved.lastKey === 'manual' && saved.manualMode &&
+             saved.drafts?.manual?.query === 'Keep manual after stale query';
+     }"""), change
+     delayed.close()
+ # Startup extraction must not commit an older product after navigation was observed.
+ for change in ('asin', 'tab'):
+     boot = b.new_page()
+     boot.on('pageerror',lambda e:errors.append(str(e)))
+     boot.evaluate(mock_environment)
+     boot.evaluate("""() => {
+         const query = chrome.tabs.query;
+         const extract = chrome.scripting.executeScript;
+         chrome.scripting.executeScript = async options => {
+             const result = await extract(options);
+             chrome.tabs.query = async args => {
+                 const snapshot = await query(args);
+                 chrome.tabs.query = query;
+                 return new Promise(resolve => {
+                     window.finishStartupQuery = () => resolve(snapshot);
+                 });
+             };
+             return result;
+         };
+         return chrome.storage.local.set({settings:{autoCompare:true}});
+     }""")
+     boot.set_content(html)
+     boot.wait_for_function("typeof window.finishStartupQuery === 'function' && activeSnapshotInitialized")
+     boot.evaluate("""async change => {
+         chrome.tabs.query = async () => [{
+             id:change === 'tab' ? 2 : 1,
+             url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+         }];
+         // Prevent subsequent automatic reads from disguising the startup result.
+         chrome.permissions.contains = async () => false;
+         await refreshActive();
+         window.finishStartupQuery();
+     }""", change)
+     boot.wait_for_function("""async () => {
+         const saved = await chrome.storage.local.get();
+         return ready && saved.lastKey === 'manual';
+     }""")
+     assert boot.evaluate("key === 'manual' && current === null && !sourceIsActive"), change
+     assert boot.evaluate("""async () => {
+         const saved = await chrome.storage.local.get();
+         return !saved.drafts?.B0CNY1YVDD && window.__requests.length === 0;
+     }"""), change
+     boot.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
