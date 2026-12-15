@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Use accessible radio search presets, position variant options before the query, and label Amazon import according to access.
 - Make manual searches explicit and independent of Amazon import, with a separate optional reference price.
 - Include the owner-approved MPL-2.0 software license and keep the geographic data notice separate.
 - Align the extension description and setup guide with the manual-search candidate.

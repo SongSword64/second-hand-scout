@@ -12,6 +12,8 @@ The marketplace authorization list is empty in this build. Selected marketplaces
 
 Manual search is available without Amazon host access. Choosing manual mode preserves separate Amazon drafts and pauses automatic import until an explicit import. An optional reference price is stored locally separately from notebook listing prices.
 
+Search presets are mutually exclusive radio controls; editing the query selects Custom search. Amazon import labels reflect optional host access. Variant toggles precede the query and keep the detected attribute values.
+
 ## Permission justifications (manifest 0.9.0)
 | Permission | Purpose / review |
 |---|---|
