@@ -372,6 +372,54 @@ with sync_playwright() as p:
      assert stale.locator('#query').input_value() == 'Manual wins'
      assert 'Amazon access is optional' in stale.locator('#status').inner_text()
      stale.close()
+ # Navigation during explicit import must not commit a product from a stale tab.
+ for stage in ('permission', 'save'):
+     for change in ('asin', 'tab'):
+         import_race = b.new_page()
+         import_race.on('pageerror',lambda e:errors.append(str(e)))
+         import_race.evaluate(mock_environment)
+         import_race.set_content(html)
+         import_race.wait_for_function("ready && key === 'B0CNY1YVDD' && activeSnapshot !== null")
+         import_race.evaluate("""async () => {
+             await document.getElementById('manualSearch').onclick();
+             const query = document.getElementById('query');
+             query.value = 'Preserve manual draft';
+             query.dispatchEvent(new Event('input'));
+             await persist();
+         }""")
+         import_race.evaluate("""stage => {
+             const original = chrome.storage.local.set;
+             if(stage === 'save'){
+                 chrome.storage.local.set = async values => {
+                     chrome.storage.local.set = original;
+                     await new Promise(resolve => {window.finishImportWait = resolve;});
+                     return original(values);
+                 };
+             }else{
+                 chrome.permissions.request = () => new Promise(resolve => {
+                     window.finishImportWait = () => resolve(true);
+                 });
+             }
+             void document.getElementById('detect').onclick().then(() => {window.importFinished = true;});
+         }""", stage)
+         import_race.wait_for_function("typeof window.finishImportWait === 'function'")
+         import_race.evaluate("""async change => {
+             chrome.tabs.query = async () => [{
+                 id:change === 'tab' ? 2 : 1,
+                 url:'https://www.amazon.com/dp/'+(change === 'asin' ? 'B0GZ3FK1SW' : 'B0CNY1YVDD'),
+             }];
+             await refreshActive();
+             window.finishImportWait();
+         }""", change)
+         import_race.wait_for_function("window.importFinished")
+         assert import_race.evaluate("key === 'manual' && manualMode && current === null"), (stage,change)
+         assert import_race.locator('#query').input_value() == 'Preserve manual draft'
+         assert import_race.evaluate("""async () => {
+             const saved = await chrome.storage.local.get();
+             return saved.lastKey === 'manual' && saved.manualMode &&
+                 saved.drafts?.manual?.query === 'Preserve manual draft';
+         }"""), (stage,change)
+         import_race.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
