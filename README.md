@@ -1,10 +1,10 @@
-# SecondHandScout v0.9.0
+# SecondHandScout v0.9.1
 
 <img src="icons/scout-128.png" alt="SecondHandScout logo" width="96">
 
 **Find it used before you buy it new.**
 
-SecondHandScout opens secondhand marketplace searches and saves manual price comparisons in the Chrome side panel. The 0.9.0 manual-search candidate keeps automated listing retrieval and image matching disabled.
+SecondHandScout opens secondhand marketplace searches and saves manual price comparisons in the Chrome side panel. The 0.9.1 manual-search candidate keeps automated listing retrieval and image matching disabled.
 
 ## Try the candidate
 
@@ -26,6 +26,6 @@ Run `node test.cjs` and `python test_browser.py` for unit and mocked browser cov
 
 ## Project status and licensing
 
-SecondHandScout is an independent development preview. Marketplace access and terms can change. Verify prices, condition, location, shipping and availability on the marketplace before purchasing. The Chrome Web Store release is pending.
+SecondHandScout is an independent development preview. Marketplace access and terms can change. Verify prices, condition, location, shipping and availability on the marketplace before purchasing. Version 0.9.0 is published on the Chrome Web Store; the 0.9.1 update is pending review.
 
 The extension software is licensed under [MPL-2.0](LICENSE). See [the software notice](SOFTWARE-NOTICE.txt) for scope and [the data notice](DATA-NOTICE.txt) for the bundled geographic data under CC BY 4.0. Name and icon rights remain subject to owner review before release.

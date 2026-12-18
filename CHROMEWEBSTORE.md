@@ -1,6 +1,6 @@
 # Chrome Web Store submission dossier — draft, not approved
 
-**SecondHandScout 0.9.0** is a manual-search release candidate for owner review. Its purpose is to help shoppers open secondhand searches and save price comparisons. The proposed category is Shopping.
+**SecondHandScout 0.9.1** is a manual-search release candidate for owner review. Its purpose is to help shoppers open secondhand searches and save price comparisons. The proposed category is Shopping.
 
 The packaged Chromium smoke covers extension initialization, local draft persistence, manual single-link and bulk tab creation, and an observed MV3 worker stop and restart in a clean, offline profile. It verifies that the panel restores saved data after restart and that bulk opening follows the saved marketplace selection without host grants. Live marketplace access and release authorization require separate evidence.
 
@@ -14,7 +14,7 @@ Manual search is available without Amazon host access. Choosing manual mode pres
 
 Search presets are mutually exclusive radio controls; editing the query selects Custom search. Amazon import labels reflect optional host access. Variant toggles precede the query and keep the detected attribute values.
 
-## Permission justifications (manifest 0.9.0)
+## Permission justifications (manifest 0.9.1)
 | Permission | Purpose / review |
 |---|---|
 | activeTab | Temporary page access after a toolbar click. The extractor checks that the active tab is a supported Amazon product before reading it. |
@@ -24,7 +24,7 @@ Search presets are mutually exclusive radio controls; editing the query selects 
 | tabs | Identify whether the active tab is an Amazon product before requesting site access or running extraction. Observe tab navigation while the panel is open. |
 | https://www.amazon.com/* | Optional product identification and navigation tracking. |
 
-The current manifest declares no marketplace host permissions. The manual-search build hides automated retrieval controls and explains that collection is unavailable. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
+The current manifest declares no marketplace host permissions. The manual-search build emphasizes normal search links, hides automated retrieval controls and explains that automatic matching awaits authorized marketplace access. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
 
 Where retrieval is enabled, an automatic comparison checks for existing access and skips the request if access is missing. A manual comparison may request access. If access is declined, the user can still open the site's normal search link.
 
