@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.1
+- Lead with manual marketplace searches and explain that automatic price matching awaits authorized access.
 - Use accessible radio search presets, position variant options before the query, and label Amazon import according to access.
 - Make manual searches explicit and independent of Amazon import, with a separate optional reference price.
+
+## 0.9.0 manual-search release preparation
 - Include the owner-approved MPL-2.0 software license and keep the geographic data notice separate.
 - Align the extension description and setup guide with the manual-search candidate.
 - Hide automated retrieval controls in builds without an authorized adapter.

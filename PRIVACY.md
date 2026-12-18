@@ -1,6 +1,6 @@
 # SecondHandScout Privacy Policy
 
-This policy applies to SecondHandScout 0.9.0, the manual-search Chrome extension.
+This policy applies to SecondHandScout 0.9.1, the manual-search Chrome extension.
 
 ### What SecondHandScout reads and saves
 
