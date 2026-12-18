@@ -24,7 +24,7 @@ Search presets are mutually exclusive radio controls; editing the query selects 
 | tabs | Identify whether the active tab is an Amazon product before requesting site access or running extraction. Observe tab navigation while the panel is open. |
 | https://www.amazon.com/* | Optional product identification and navigation tracking. |
 
-The current manifest declares no marketplace host permissions. The manual-search build hides automated retrieval controls and explains that collection is unavailable. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
+The current manifest declares no marketplace host permissions. The manual-search build emphasizes normal search links, hides automated retrieval controls and explains that automatic matching awaits authorized marketplace access. Enabling an authorized retrieval adapter requires reviewing and explicitly approving the narrow optional host permissions it needs. User-clicked search links use ordinary browser navigation.
 
 Where retrieval is enabled, an automatic comparison checks for existing access and skips the request if access is missing. A manual comparison may request access. If access is declined, the user can still open the site's normal search link.
 
