@@ -508,6 +508,45 @@ with sync_playwright() as p:
          return !saved.drafts?.B0CNY1YVDD && window.__requests.length === 0;
      }"""), change
      boot.close()
+ # Restoring a now-unavailable preset must preserve the saved query as Custom.
+ for restore in ('startup', 'explicit'):
+     fallback = b.new_page()
+     fallback.on('pageerror',lambda e:errors.append(str(e)))
+     fallback.evaluate(mock_environment)
+     fallback.evaluate("""restore => {
+         const extract = chrome.scripting.executeScript;
+         chrome.scripting.executeScript = async options => {
+             const [row] = await extract(options);
+             return [{result:{...row.result, model:'', variations:{color:'Blue'}}}];
+         };
+         return chrome.storage.local.set({
+             lastKey:'B0CNY1YVDD',
+             manualMode:restore === 'explicit',
+             drafts:{B0CNY1YVDD:{
+                 strategy:'exact', query:'Sony legacy model', excluded:[],
+                 product:{asin:'B0CNY1YVDD', brand:'Sony', kind:'headphones', model:'legacy model'}
+             }}
+         });
+     }""", restore)
+     fallback.set_content(html)
+     if restore == 'explicit':
+         fallback.wait_for_function("ready && manualMode && activeSnapshot !== null")
+         fallback.evaluate("() => document.getElementById('detect').onclick()")
+     fallback.wait_for_function("ready && key === 'B0CNY1YVDD'")
+     assert fallback.locator('#exact').is_disabled()
+     assert fallback.locator('#manual').is_checked()
+     assert fallback.locator('#query').input_value() == 'Sony legacy model', restore
+     fallback.locator('#variationControls').get_by_role('checkbox', name='Include color: Blue').uncheck()
+     assert fallback.locator('#query').input_value() == 'Sony legacy model', restore
+     fallback.wait_for_function("""async () => {
+         const draft = (await chrome.storage.local.get()).drafts?.B0CNY1YVDD;
+         return draft?.strategy === 'manual' && draft.query === 'Sony legacy model'
+             && draft.excluded.includes('color');
+     }""")
+     fallback.locator('#broad').check()
+     assert fallback.locator('#query').input_value() == 'Sony headphones'
+     assert fallback.locator('#broad').is_checked()
+     fallback.close()
  navigation = b.new_page()
  navigation.on('pageerror',lambda e:errors.append(str(e)))
  navigation.evaluate(mock_environment)
@@ -532,8 +571,14 @@ with sync_playwright() as p:
  }""")
  navigation.set_content(html)
  first_variant = navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Blue')
+ assert navigation.locator('#searchMode input:checked').count()==1
+ assert navigation.locator('#broad').is_checked()
+ navigation.locator('#comparable').check()
+ assert navigation.locator('#comparable').is_checked()
  first_variant.uncheck()
  navigation.locator('#query').fill('First product draft')
+ assert navigation.locator('#manual').is_checked()
+ assert navigation.locator('#searchMode input:checked').count()==1
  navigation.evaluate("window.navigateProduct('B0GZ3FK1SW')")
  navigation.wait_for_function("document.getElementById('identity').textContent.includes('B0GZ3FK1SW')")
  assert navigation.locator('#variationControls').get_by_role('checkbox',name='Include color: Red').is_checked()
